@@ -137,7 +137,9 @@ const Analytics = {
     return Object.entries(r).sort((a, b) => b[1] - a[1]);
   },
   /** Emergency fund = the chosen account's balance (Settings), else all cash. */
-  emergencyCash() { const n = Store.get('emergencyAcc', ''), b = n && Store.data.Banks.find(x => x.name === n); return b ? b.balance : this.netWorth().assets; },
+  emergencyCash() { // accounts labelled Emergency, else the Settings choice, else all cash
+    const tagged = Store.data.Banks.filter(b => b.purpose === 'Emergency'); if (tagged.length) return sum(tagged.map(b => b.balance));
+    const n = Store.get('emergencyAcc', ''), b = n && Store.data.Banks.find(x => x.name === n); return b ? b.balance : this.netWorth().assets; },
   netWorth() {
     let assets = 0, debt = 0;
     for (const b of Store.data.Banks) ['Credit Card', 'Loan'].includes(b.type) ? (debt += Math.abs(b.balance)) : (assets += b.balance);

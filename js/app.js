@@ -15,6 +15,8 @@ const fmtDay = d => new Date(d + 'T00:00').toLocaleDateString(undefined, { weekd
 const allCats = () => [...CATEGORIES, ...Store.get('customCats', [])];
 const accounts = () => ['Cash', ...Store.data.Banks.map(b => b.name)];
 
+const PURPOSES = ['Salary', 'Spending', 'Savings', 'Emergency', 'Loan EMI'];
+const purposeSel = b => isLiab(b) ? '' : `<select class="purpose" data-purpose="${b.id}" aria-label="Purpose of ${esc(b.name)}"><option value="">Label…</option>${PURPOSES.map(p => `<option ${p === b.purpose ? 'selected' : ''}>${p}</option>`).join('')}</select>`;
 const VIEWS = [
   ['dashboard', 'Dashboard', 'home'], ['transactions', 'Transactions', 'list'], ['upload', 'Import Statement', 'upload'],
   ['banks', 'Banks & Balances', 'bank'], ['investments', 'Investments & Gold', 'trend'], ['budgets', 'Budgets', 'target'], ['insights', 'Insights & Forecast', 'chart'],
@@ -151,13 +153,15 @@ const Views = {
 
   banks() {
     const nw = Analytics.netWorth(), banks = Store.data.Banks;
+    const byP = PURPOSES.map(p => [p, banks.filter(b => b.purpose === p && !isLiab(b))]).filter(([, bs]) => bs.length);
     return `<div class="tiles">${tile('Assets', money(nw.assets), '', 'wallet')}${tile('Liabilities', money(nw.debt), 'cards & loans', 'alert')}${tile('Net worth', money(nw.net), nw.invest ? `incl. ${money(nw.invest)} investments` : '', 'bank')}</div>
+      ${byP.length ? `<div class="chips" style="margin-top:-6px">${byP.map(([p, bs]) => `<span class="badge" style="padding:6px 12px">${p}: ${money(sum(bs.map(b => b.balance)))}</span>`).join('')}</div>` : ''}
       <div class="panel"><div class="panel-h"><h3>${icon('bank')}Accounts</h3><div class="row shrink"><button class="btn sm" id="salary-day">${icon('wallet')}Salary day</button><button class="btn sm" id="transfer">${icon('repeat')}Transfer</button><button class="btn primary sm" id="add-bank">${icon('plus')}Add account</button></div></div>
       ${banks.length ? banks.map(b => {
         const age = b.updated ? Math.floor((Date.now() - new Date(b.updated)) / 864e5) : null;
         const c = b.type === 'Credit Card' ? Analytics.cards().find(x => x.id === b.id) : null;
         const cardInfo = c ? `<div class="meta">${c.limit ? `Limit ${money(c.limit)} · ${Math.round(c.util * 100)}% used` : 'Set a limit to track usage'}${c.due ? ` · due ${c.due} (${c.days}d)` : ''} · spent this month ${money(c.spent)}</div>${c.limit ? bar(c.util * 100, c.util > .3 ? 'warnb' : '') : ''}<button class="btn sm" data-pay="${b.id}">${icon('check')}Pay bill</button>` : '';
-        return `<div class="tx" style="align-items:flex-start"><div class="av">${icon(c ? 'wallet' : 'bank')}</div><div class="mid"><div class="desc">${esc(b.name)}</div><div class="meta">${esc(b.type)} · ${age === null ? 'never updated' : age === 0 ? 'updated today' : `updated ${age}d ago`}${age > 30 ? ' ⚠' : ''}</div>${b.minBal ? `<div class="meta ${b.balance < b.minBal ? 'warn' : ''}">Minimum ${money(b.minBal)} · ${b.balance < b.minBal ? `⚠ below by ${money(b.minBal - b.balance)}` : `✓ ${money(b.balance - b.minBal)} spendable`}</div>` : ''}${cardInfo}</div>
+        return `<div class="tx" style="align-items:flex-start"><div class="av">${icon(c ? 'wallet' : 'bank')}</div><div class="mid"><div class="desc">${esc(b.name)} ${b.purpose ? `<span class="badge">${esc(b.purpose)}</span>` : ''}</div><div class="meta">${esc(b.type)} · ${age === null ? 'never updated' : age === 0 ? 'updated today' : `updated ${age}d ago`}${age > 30 ? ' ⚠' : ''}</div>${b.minBal ? `<div class="meta ${b.balance < b.minBal ? 'warn' : ''}">Minimum ${money(b.minBal)} · ${b.balance < b.minBal ? `⚠ below by ${money(b.minBal - b.balance)}` : `✓ ${money(b.balance - b.minBal)} spendable`}</div>` : ''}${cardInfo}${purposeSel(b)}</div>
         <div class="amt">${money(b.balance, 2)}</div><div class="acts"><button class="icon-btn" data-bedit="${b.id}" aria-label="Update ${esc(b.name)}">${icon('edit')}</button><button class="icon-btn" data-bdel="${b.id}" aria-label="Delete ${esc(b.name)}">${icon('trash')}</button></div></div>`;
       }).join('') : '<div class="empty">Add your bank accounts, cards, wallets and cash to see your total balance.</div>'}</div>
       <p class="small muted">Tip: update balances weekly or after importing a statement. Credit cards and loans count as liabilities.</p>`;
@@ -236,7 +240,7 @@ const Views = {
       <div class="panel"><div class="panel-h"><h3>${icon('settings')}Preferences</h3></div>
         <div class="row"><label>Currency (ISO code)<input id="s-cur" value="${esc(Store.get('currency', APP_CONFIG.DEFAULT_CURRENCY))}" maxlength="3" style="text-transform:uppercase"></label>
         <label>Matrix rain animation<select id="s-rain"><option value="1">On</option><option value="0" ${Store.pref('rain', true) ? '' : 'selected'}>Off</option></select></label></div>
-        <label>Emergency fund account<select id="s-ef"><option value="">All cash accounts</option>${Store.data.Banks.filter(b => !isLiab(b)).map(b => `<option ${b.name === Store.get('emergencyAcc', '') ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
+        <label>Emergency fund account (used only if no account is labelled Emergency)<select id="s-ef"><option value="">All cash accounts</option>${Store.data.Banks.filter(b => !isLiab(b)).map(b => `<option ${b.name === Store.get('emergencyAcc', '') ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
         <label>Custom categories (comma separated)<input id="s-cats" value="${esc(Store.get('customCats', []).join(', '))}" placeholder="Pets, Kids, Hobbies"></label>
         <button class="btn primary" id="s-save">${icon('check')}Save preferences</button></div>
       <div class="panel"><div class="panel-h"><h3>${icon('spark')}Free AI model (optional)</h3></div>
@@ -299,6 +303,7 @@ const After = {
   },
   banks() {
     $('#add-bank').onclick = () => bankForm();
+    $$('[data-purpose]').forEach(s => s.onchange = () => { const b = Store.data.Banks.find(x => x.id === s.dataset.purpose); b.purpose = s.value; Store.commit(); render(); UI.toast(s.value ? `${b.name} labelled ${s.value}` : 'Label removed'); });
     $('#salary-day').onclick = salaryForm; $('#transfer').onclick = () => transferForm();
     $$('[data-pay]').forEach(b => b.onclick = () => payCardForm(Store.data.Banks.find(x => x.id === b.dataset.pay)));
     $$('[data-bedit]').forEach(b => b.onclick = () => bankForm(Store.data.Banks.find(x => x.id === b.dataset.bedit)));
@@ -406,6 +411,7 @@ function bankForm(b) {
   UI.modal(`<form id="bf"><div class="modal-h"><h3>${isNew ? 'Add account' : 'Update ' + esc(b.name)}</h3><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></div>
     <label>Name<input name="name" required value="${esc(b.name || '')}" list="bank-list" placeholder="e.g. HDFC Savings"></label>
     <datalist id="bank-list">${['SBI', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Kotak Mahindra', 'Indian Bank', 'Indian Overseas Bank', 'Canara Bank', 'Bank of Baroda', 'IndusInd', 'Yes Bank', 'IDFC First', 'Standard Chartered', 'Federal Bank', 'Union Bank', 'Paytm Wallet', 'Cash'].map(x => `<option value="${x}">`).join('')}</datalist>
+    <label>Purpose<select name="purpose"><option value="">Not set</option>${PURPOSES.map(p => `<option ${p === b.purpose ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
     <label>Type<select name="type">${['Savings', 'Current', 'Salary', 'Credit Card', 'Wallet', 'Cash', 'Fixed Deposit', 'Investment', 'Loan'].map(x => `<option ${x === b.type ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
     <label>Current balance (for cards/loans: amount owed)<input name="balance" class="big-amt" type="number" inputmode="decimal" step="0.01" required value="${b.balance}"></label>
     <div id="min-fields"><label>Minimum balance to maintain (optional)<input name="minBal" type="number" inputmode="decimal" value="${b.minBal || ''}" placeholder="e.g. 5000"></label></div>
@@ -415,7 +421,7 @@ function bankForm(b) {
     const f = $('#bf', d); setTimeout(() => f.balance.focus(), 50);
     const cc = () => { const card = f.type.value === 'Credit Card'; $('#cc-fields', d).classList.toggle('hidden', !card); $('#min-fields', d).classList.toggle('hidden', card || f.type.value === 'Loan'); }; f.type.onchange = cc; cc();
     f.onsubmit = e => { e.preventDefault(); const v = Object.fromEntries(new FormData(f));
-      const rec = { ...b, name: v.name.trim(), type: v.type, balance: parseFloat(v.balance) || 0, limit: +v.limit || 0, billDay: +v.billDay || 0, dueDay: +v.dueDay || 0, minBal: +v.minBal || 0, updated: new Date().toISOString(), id: b.id || uid() };
+      const rec = { ...b, name: v.name.trim(), type: v.type, balance: parseFloat(v.balance) || 0, limit: +v.limit || 0, billDay: +v.billDay || 0, dueDay: +v.dueDay || 0, minBal: +v.minBal || 0, purpose: v.type === 'Credit Card' || v.type === 'Loan' ? '' : v.purpose, updated: new Date().toISOString(), id: b.id || uid() };
       if (isNew) Store.data.Banks.push(rec); else Object.assign(Store.data.Banks.find(x => x.id === b.id), rec);
       Store.commit('Banks'); UI.close(); UI.toast('Balance saved'); render(); };
   });
