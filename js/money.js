@@ -5,7 +5,7 @@ const r2 = v => Math.round(v * 100) / 100;
 function salaryPlan() {
   const names = Store.data.Banks.map(b => b.name), pick = (re, d) => names.find(n => re.test(n)) || d || names[0] || '';
   return Object.assign({ account: pick(/standard chartered/i), toAcc: pick(/hdfc/i), toAmt: 15000, restAcc: pick(/^icici bank$/i),
-    motherAmt: 20000, motherAcc: pick(/hdfc/i), last: 80000 }, Store.get('salaryPlan', {}));
+    motherAmt: 20000, motherAcc: pick(/hdfc/i), last: 80000, refill: 0, refillNote: '' }, Store.get('salaryPlan', {}));
 }
 
 /** Move money between two of your accounts. Recorded as a pair of "Transfers" rows, which are never counted as spending or income. */
@@ -50,6 +50,7 @@ function salaryForm() {
     <div class="row"><label>Salary received<input name="salary" class="big-amt" type="number" inputmode="decimal" required value="${p.last || ''}"></label><label>Date<input name="date" type="date" required value="${today()}"></label></div>
     <label>Salary comes into<select name="account">${accOpts(p.account)}</select></label>
     <div class="row"><label>Send to<select name="toAcc">${accOpts(p.toAcc)}</select></label><label>Amount<input name="toAmt" type="number" inputmode="decimal" value="${p.toAmt}"></label></div>
+    ${p.refill > 0 ? `<label class="row" style="flex-wrap:nowrap"><input type="checkbox" name="refill" checked style="flex:0 0 auto"><span>One-time refill: <b>+${money(p.refill)}</b> to ${esc(p.toAcc)}${p.refillNote ? ` <span class="muted">(${esc(p.refillNote)})</span>` : ''}</span></label>` : ''}
     <label>Send the rest to<select name="restAcc">${accOpts(p.restAcc)}</select></label>
     <div class="panel" style="margin:6px 0 10px;padding:12px">
       <label class="row" style="flex-wrap:nowrap;margin:0"><input type="checkbox" name="mother" checked style="flex:0 0 auto"><span>Mother's contribution received</span></label>
@@ -62,13 +63,14 @@ function salaryForm() {
     const f = $('#sf', d);
     const calc = () => {
       const sal = +f.salary.value || 0, m = f.mother.checked, mAmt = +f.motherAmt.value || 0, cover = !m && f.cover.checked;
-      const extra = cover ? mAmt : 0, toAmt = (+f.toAmt.value || 0) + extra, rest = sal - toAmt;
+      const refill = f.elements.refill?.checked ? p.refill : 0;
+      const extra = cover ? mAmt : 0, toAmt = (+f.toAmt.value || 0) + extra + refill, rest = sal - toAmt;
       $('#m-row', f).classList.toggle('hidden', !m); $('#cover-row', f).classList.toggle('hidden', m);
       $('#cover-txt', f).textContent = `Cover the missing ${money(mAmt)} from my salary (send it to ${f.toAcc.value} too)`;
-      $('#sf-sum', f).innerHTML = `+ ${money(sal)} into ${esc(f.account.value)}<br>→ ${money(toAmt)} to ${esc(f.toAcc.value)}${extra ? ' (incl. mother\'s share)' : ''}<br>→ ${money(Math.max(0, rest))} to ${esc(f.restAcc.value)}`
+      $('#sf-sum', f).innerHTML = `+ ${money(sal)} into ${esc(f.account.value)}<br>→ ${money(toAmt)} to ${esc(f.toAcc.value)}${extra ? ' (incl. mother\'s share)' : ''}${refill ? ` (incl. ${money(refill)} refill)` : ''}<br>→ ${money(Math.max(0, rest))} to ${esc(f.restAcc.value)}`
         + (m ? `<br>+ ${money(mAmt)} from mother into ${esc(f.motherAcc.value)}` : `<br><span class="warn">⚠ ${cover ? `Covering mother's share leaves ${money(Math.max(0, rest))} for spending this month` : `${esc(f.toAcc.value)} will be ${money(mAmt)} short for the land loan EMI`}</span>`)
         + (rest < 0 ? '<br><span class="bad">Salary is less than the amounts to send</span>' : '');
-      return { sal, m, mAmt, toAmt, rest };
+      return { sal, m, mAmt, toAmt, rest, refill };
     };
     $$('input,select', f).forEach(el => el.addEventListener('input', calc)); calc();
     f.onsubmit = e => {
@@ -81,7 +83,8 @@ function salaryForm() {
       if (c.m && c.mAmt > 0) addIncome("Mother's contribution (land loan)", 'Other Income', c.mAmt, f.motherAcc.value, date, 'Monthly support towards land loan');
       if (c.toAmt > 0) moveMoney(f.account.value, f.toAcc.value, c.toAmt, date, c.m ? 'Monthly split' : "Monthly split (incl. mother's share)");
       if (c.rest > 0) moveMoney(f.account.value, f.restAcc.value, c.rest, date, 'Monthly split - rest of salary');
-      if (f.save.checked) Store.set('salaryPlan', { account: f.account.value, toAcc: f.toAcc.value, toAmt: +f.toAmt.value || 0, restAcc: f.restAcc.value, motherAmt: c.mAmt, motherAcc: f.motherAcc.value, last: c.sal });
+      const keepRefill = c.refill ? { refill: 0, refillNote: '' } : { refill: p.refill, refillNote: p.refillNote };
+      Store.set('salaryPlan', f.save.checked ? { account: f.account.value, toAcc: f.toAcc.value, toAmt: +f.toAmt.value || 0, restAcc: f.restAcc.value, motherAmt: c.mAmt, motherAcc: f.motherAcc.value, last: c.sal, ...keepRefill } : { ...Store.get('salaryPlan', {}), ...keepRefill });
       Store.commit(); UI.close(); render();
       UI.toast(c.m ? 'Salary recorded and split ✓' : "Salary recorded. Mother's share marked as not received");
     };
@@ -93,6 +96,7 @@ function salaryForm() {
   const base = Analytics.advice.bind(Analytics);
   Analytics.advice = function () {
     const out = base(), p = salaryPlan(), mk = monthKey(today()), tx = Store.data.Transactions.filter(t => monthKey(t.date) === mk);
+    if (p.refill > 0) out.unshift({ title: `Next salary: refill ${p.toAcc} with ${money(p.refill)}`, text: `${p.refillNote || 'Money used from this account'}. Salary day will add it to the ${p.toAcc} transfer automatically.`, save: 0 });
     if (p.motherAmt && tx.some(t => t.category === 'Salary') && !tx.some(t => /mother/i.test(t.description) && t.type === 'income'))
       out.unshift({ title: `Mother's ${money(p.motherAmt)} not recorded this month`, text: `${p.motherAcc} needs it for the land loan EMI. If it isn't coming, cover it with Banks → Transfer, or from your land loan buffer.`, save: 0 });
     return out;
