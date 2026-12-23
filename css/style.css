@@ -40,7 +40,7 @@ h3{font-size:1rem;text-transform:uppercase}
 .main-wrap{flex:1;min-width:0}
 .topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:10px 16px;padding-top:max(10px,env(safe-area-inset-top));background:rgba(2,10,4,.92);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
 .topbar h2{margin:0;font-size:1.1rem;flex:1}
-main{padding:16px;padding-bottom:calc(var(--nav-h) + 90px);max-width:1200px;margin:0 auto}
+main{padding:16px;padding-bottom:calc(var(--nav-h) + 110px + env(safe-area-inset-bottom));max-width:1200px;margin:0 auto}
 main:focus{outline:none}
 .sync{font-family:var(--mono);font-size:.75rem;color:var(--muted);display:flex;align-items:center;gap:6px}
 .sync::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--g3)}

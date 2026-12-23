@@ -56,12 +56,14 @@ function route() { return (location.hash.replace('#/', '') || 'dashboard').split
 function markNegatives(root) {
   if (!root || typeof document.createTreeWalker !== 'function') return;
   const pre = money(-1).replace(/1.*$/, ''); if (!/[-−]/.test(pre)) return;
-  const rx = new RegExp('(?:' + pre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '|' + pre.replace(/-/g, '−').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')[\\d,]+(?:\\.\\d+)?', 'g');
+  const q = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // the minus must start the amount: "₹2,83,125-₹5,66,250" is a range, not a negative
+  const rx = new RegExp('(^|[^0-9A-Za-z,.)\\]₹$€£])(' + q(pre) + '|' + q(pre.replace(/-/g, '−')) + ')([\\d,]+(?:\\.\\d+)?)', 'g');
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), hits = [];
   while (w.nextNode()) { const n = w.currentNode; rx.lastIndex = 0;
     if (rx.test(n.nodeValue) && !n.parentElement.closest('.minus, option, textarea, script, style')) hits.push(n); }
   for (const n of hits) { const t = document.createElement('span'); rx.lastIndex = 0;
-    t.innerHTML = esc(n.nodeValue).replace(rx, m => `<span class="minus">${m}</span>`); n.replaceWith(...t.childNodes); }
+    t.innerHTML = esc(n.nodeValue).replace(rx, (m, before, sign, num) => `${before}<span class="minus">${sign}${num}</span>`); n.replaceWith(...t.childNodes); }
 }
 function render() {
   const v = VIEWS.find(x => x[0] === route()) || VIEWS[0];
