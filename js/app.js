@@ -209,13 +209,13 @@ const Views = {
   },
 
   savings() {
-    const avg = Analytics.avgMonthlySpend(), nw = Analytics.netWorth(), cover = avg ? nw.assets / avg : 0;
+    const avg = Analytics.avgMonthlySpend(), nw = Analytics.netWorth(), efund = Analytics.emergencyCash(), efAcc = Store.get('emergencyAcc', ''), cover = avg ? efund / avg : 0;
     const pot = sum(Analytics.advice().map(a => a.save));
     const week = Math.ceil((Date.now() - new Date(new Date().getFullYear(), 0, 1)) / (7 * 864e5));
     return `<div class="tiles">${tile('Potential savings', money(pot) + '/mo', `≈ ${money(pot * 12)}/year from advice`, 'spark')}
       ${tile('Emergency fund', cover.toFixed(1) + ' months', `target 6 = ${money(avg * 6)}`, 'piggy')}
       ${tile('52-week challenge', `Week ${week}`, `save ${money(week * 10)} this week (×10 units)`, 'check')}</div>
-      <div class="panel"><div class="panel-h"><h3>${icon('piggy')}Emergency fund</h3></div>${bar(cover / 6 * 100, cover < 3 ? 'warnb' : '')}<p class="small muted">${cover >= 6 ? 'Fully funded - great!' : `Add ${money(Math.max(0, avg * 6 - nw.assets))} to reach 6 months of expenses.`}</p></div>
+      <div class="panel"><div class="panel-h"><h3>${icon('piggy')}Emergency fund${efAcc ? ` <span class="badge">${esc(efAcc)}</span>` : ''}</h3></div>${bar(cover / 6 * 100, cover < 3 ? 'warnb' : '')}<p class="small muted">${cover >= 6 ? 'Fully funded - great!' : `Add ${money(Math.max(0, avg * 6 - efund))} to reach 6 months of expenses.`}</p></div>
       <div class="panel"><div class="panel-h"><h3>${icon('target')}Goals</h3><button class="btn primary sm" id="add-goal">${icon('plus')}New goal</button></div>
         ${Store.data.Goals.map(g => { const saved = goalSaved(g), pct = g.target ? saved / g.target * 100 : 0, left = g.target - saved;
           const months = g.deadline ? Math.max(1, Math.round((new Date(g.deadline) - Date.now()) / (30.4 * 864e5))) : null;
@@ -236,6 +236,7 @@ const Views = {
       <div class="panel"><div class="panel-h"><h3>${icon('settings')}Preferences</h3></div>
         <div class="row"><label>Currency (ISO code)<input id="s-cur" value="${esc(Store.get('currency', APP_CONFIG.DEFAULT_CURRENCY))}" maxlength="3" style="text-transform:uppercase"></label>
         <label>Matrix rain animation<select id="s-rain"><option value="1">On</option><option value="0" ${Store.pref('rain', true) ? '' : 'selected'}>Off</option></select></label></div>
+        <label>Emergency fund account<select id="s-ef"><option value="">All cash accounts</option>${Store.data.Banks.filter(b => !isLiab(b)).map(b => `<option ${b.name === Store.get('emergencyAcc', '') ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
         <label>Custom categories (comma separated)<input id="s-cats" value="${esc(Store.get('customCats', []).join(', '))}" placeholder="Pets, Kids, Hobbies"></label>
         <button class="btn primary" id="s-save">${icon('check')}Save preferences</button></div>
       <div class="panel"><div class="panel-h"><h3>${icon('spark')}Free AI model (optional)</h3></div>
@@ -338,6 +339,7 @@ const After = {
       const cur = $('#s-cur').value.trim().toUpperCase();
       try { new Intl.NumberFormat('en', { style: 'currency', currency: cur }); } catch { return UI.toast('Unknown currency code'); }
       Store.set('currency', cur); fmtCache = {};
+      Store.set('emergencyAcc', $('#s-ef').value);
       Store.set('customCats', $('#s-cats').value.split(',').map(s => s.trim()).filter(Boolean));
       Store.setPref('rain', $('#s-rain').value === '1'); Rain.toggle(); UI.toast('Saved');
     };

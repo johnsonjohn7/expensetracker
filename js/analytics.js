@@ -136,6 +136,8 @@ const Analytics = {
     const r = {}; for (const t of this.tx()) if (this.isSpend(t) && monthKey(t.date) === mk) r[t.account || 'Unknown'] = (r[t.account || 'Unknown'] || 0) + t.amount;
     return Object.entries(r).sort((a, b) => b[1] - a[1]);
   },
+  /** Emergency fund = the chosen account's balance (Settings), else all cash. */
+  emergencyCash() { const n = Store.get('emergencyAcc', ''), b = n && Store.data.Banks.find(x => x.name === n); return b ? b.balance : this.netWorth().assets; },
   netWorth() {
     let assets = 0, debt = 0;
     for (const b of Store.data.Banks) ['Credit Card', 'Loan'].includes(b.type) ? (debt += Math.abs(b.balance)) : (assets += b.balance);
@@ -173,7 +175,7 @@ const Analytics = {
       const nw = this.needsWants(addMonths(mk, -1));
       if (nw.income && nw.wants > nw.income * 0.3) out.push({ title: 'Wants exceed 30% of income', text: `Last month: wants ${M(nw.wants)} (${Math.round(nw.wants / nw.income * 100)}%). The 50/30/20 rule suggests ≤ ${M(nw.income * 0.3)}.`, save: nw.wants - nw.income * 0.3 });
     }
-    const nw = this.netWorth(), cover = avgSpend ? nw.assets / avgSpend : 0;
+    const nw = this.netWorth(), cover = avgSpend ? this.emergencyCash() / avgSpend : 0;
     if (Store.data.Banks.length && cover < 3) out.push({ title: `Emergency fund covers ${cover.toFixed(1)} months`, text: `Build to 3-6 months of expenses (${M(avgSpend * 3)}-${M(avgSpend * 6)}) in a separate savings account.`, save: 0 });
     if (cover > 9) out.push({ title: 'Idle cash could earn more', text: `Balances cover ${cover.toFixed(0)} months of spending. Consider moving the excess beyond 6 months into fixed deposits or diversified long-term investments.`, save: 0 });
     for (const c of this.cards()) {
