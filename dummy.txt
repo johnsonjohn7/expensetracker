@@ -1,2 +1,67 @@
-Dummy file to test pushing to GitHub.
-Created: 2026-12-23 19:00
+MATRIX EXPENSE TRACKER - HOW TO RUN IT ON YOUR OWN COMPUTER
+==========================================================
+
+What you need
+-------------
+- Python 3. Mac and Linux usually have it already. On Windows, install it from https://www.python.org/downloads/
+  and tick "Add Python to PATH" during setup.
+- Any modern browser (Chrome, Edge, Safari, Firefox).
+- Nothing else. There's no login, no database and no npm. All libraries are already in the vendor/ folder.
+
+1. Get the code
+---------------
+Option A - with Git:
+    git clone https://github.com/johnsonjohn7/expensetracker.git
+    cd expensetracker
+
+Option B - without Git:
+    On the GitHub page click  Code -> Download ZIP, unzip it, and open the folder.
+
+2. Start it
+-----------
+Mac:      double-click  start.command
+          (if macOS blocks it: right-click -> Open, or run  chmod +x start.command  once)
+Any OS:   open a terminal in the folder and run
+              python3 server.py            (Windows: python server.py)
+
+Then open  http://localhost:8080  in your browser.
+Keep the terminal window open while you use the site. Press Ctrl+C in it to stop.
+
+3. Where your data is saved
+---------------------------
+Everything is saved to  data/expenses.xlsx , which is created automatically the first time.
+- You can open it in Excel or Numbers and add rows. Close the file and go back to the browser tab to see them.
+- Daily backups are kept in  data/backups/  (last 30 days).
+- data/ is git-ignored, so your personal data is never committed or pushed.
+- templates/expenses-template.xlsx shows the file layout (sheets and columns). To start from it, copy it to
+  data/expenses.xlsx before the first run, and delete the example row.
+
+4. Use it on your phone
+-----------------------
+Connect the phone to the same Wi-Fi as the computer and open the "Phone" address that the terminal shows,
+for example  http://192.168.1.20:8080 . The phone saves to the same Excel file on the computer.
+Only do this on a home network you trust: there's no password.
+
+5. First steps in the site
+--------------------------
+1. Settings      -> set your currency (default INR).
+2. Banks         -> add your bank accounts, cash, wallets and credit cards with their current balances.
+                    For cards, also enter the credit limit, statement day and due day.
+3. Add expenses  -> the green + button (or press N). Categories are filled in automatically and learn from your edits.
+4. Import        -> upload a bank or card statement (CSV / XLS / XLSX / PDF) to add many transactions at once.
+5. Budgets       -> "Suggest budgets" sets monthly limits from your history.
+6. Insights      -> forecasts, advice to cut expenses, and recurring payments.
+7. Savings       -> goals, emergency fund, savings growth calculator and savings ideas.
+
+Optional: free AI advice
+------------------------
+Get a free Gemini API key at https://aistudio.google.com/apikey and paste it in Settings -> Free AI model.
+It is stored only in your browser. Only monthly totals are sent, never descriptions or account details.
+
+Troubleshooting
+---------------
+- "Address already in use": another program is using port 8080. Run  PORT=8090 python3 server.py
+  and open http://localhost:8090
+- The top right says "Server offline": the terminal running server.py was closed. Start it again.
+- The site looks out of date after an update: press Ctrl+Shift+R (Cmd+Shift+R on Mac) to reload it.
+- A PDF statement imports nothing: it is probably a scanned image. Download the CSV/Excel statement from net banking instead.
