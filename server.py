@@ -163,8 +163,8 @@ class Handler(SimpleHTTPRequestHandler):
         if body[:2] != b"PK":  # .xlsx files are zip archives
             return self.json(400, {"error": "not an xlsx file"})
         base = self.headers.get("X-Base-Mtime")
-        force = self.headers.get("X-Force") == "1"
-        if not force and base is not None and os.path.exists(DATA_FILE) and abs(float(base) - mtime()) > 0.001:
+        # X-Force is ignored: a page holding an older copy must load the newer file, never overwrite it
+        if base is not None and os.path.exists(DATA_FILE) and abs(float(base) - mtime()) > 0.001:
             return self.json(409, {"error": "file changed on disk", "mtime": mtime()})
         if os.path.exists(DATA_FILE):
             gone = dropped_parts(body)

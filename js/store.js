@@ -171,11 +171,18 @@ const FileStore = {
       this.setMtime(j.mtime); Store.dirty = false; Store.saveLocal(); UI.sync('ok');
     } catch { this.online = false; UI.sync('offline'); }
   },
+  /** The file changed elsewhere (Excel, another tab or the phone): load it and keep the new rows made here. Never overwrites. */
   async conflict() {
-    UI.sync('err');
-    if (confirm('expenses.xlsx was changed outside the app (e.g. in Excel).\n\nOK = load the file (your last change in the app is discarded)\nCancel = overwrite the file with the app\'s data')) {
-      Store.dirty = false; await this.load(); render(); UI.toast('Reloaded from expenses.xlsx');
-    } else await this.save(true);
+    UI.sync('busy');
+    const mine = JSON.parse(JSON.stringify(Store.data));
+    let r; try { r = await fetch('api/data', { cache: 'no-store' }); } catch { UI.sync('offline'); return; }
+    if (!r.ok) { UI.sync('err'); return; }
+    this.readWorkbook(await r.arrayBuffer()); this.setMtime(Number(r.headers.get('X-Mtime') || 0));
+    Store.dirty = false;
+    const added = this.merge(mine) | this.migrate();
+    Store.saveLocal(); render();
+    if (added) { Store.dirty = true; await this.save(); UI.toast('expenses.xlsx had changed elsewhere: loaded it and kept your new entries. Re-check any edit you just made.'); }
+    else { UI.sync('ok'); UI.toast('Loaded the newer expenses.xlsx'); }
   },
   /** When returning to the tab, pick up edits made in Excel. */
   async refreshIfChanged() {
