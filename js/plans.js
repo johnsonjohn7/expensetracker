@@ -25,6 +25,16 @@ const Plans = {
   },
   post(b, mk, d) {
     const amt = r2(b.amount);
+    if (b.payTo) { // a payment towards a card (or another account): a transfer, not spending; it lowers what is owed
+      const to = Store.data.Banks.find(x => x.name === b.payTo), now = new Date().toISOString();
+      Store.data.Transactions.push({ id: uid(), date: d, description: b.name, category: 'Transfers', amount: amt, type: 'expense', account: b.account || '', method: b.method || '',
+        notes: `Payment to ${b.payTo} (added automatically)`, source: `bill:${b.id}:${mk}` },
+        { id: uid(), date: d, description: `Payment from ${b.account || 'bank'}`, category: 'Transfers', amount: amt, type: 'income', account: b.payTo, method: b.method || '', notes: b.name, source: `bill:${b.id}:${mk}:in` });
+      if (to) { to.balance = r2(to.balance + (isLiab(to) ? -amt : amt)); to.updated = now; }
+      const from = isOn(b.adjustBalance) && Store.data.Banks.find(x => x.name === b.account);
+      if (from) { from.balance = r2(from.balance + (isLiab(from) ? amt : -amt)); from.updated = now; }
+      return;
+    }
     Store.data.Transactions.push({ id: uid(), date: d, description: b.name, category: b.category || 'Other', amount: amt, type: 'expense',
       account: b.account || '', method: b.method || '', notes: 'Fixed bill (added automatically)', source: `bill:${b.id}:${mk}` });
     if (isOn(b.adjustBalance)) { const acc = Store.data.Banks.find(x => x.name === b.account);
@@ -118,7 +128,7 @@ Views.plans = () => {
     const status = !live ? '<span class="muted">paused</span>' : !Plans.inRange(b, cur) && b.endMonth && cur > String(b.endMonth).slice(0, 7) ? '<span class="muted">ended</span>'
       : done ? `<span class="pos">✓ added ${fmtDay(done.date)}</span>` : `due ${fmtDay(d)}`;
     return `<div class="tx"><div class="av">${pad(b.day || 1)}</div>
-      <div class="mid"><div class="desc">${esc(b.name)}</div><div class="meta">${esc(b.category || '')}${b.account ? ' · ' + esc(b.account) : ''}${b.loan ? ' · loan: ' + esc(b.loan) : ''}${b.holding ? ' · adds to: ' + esc(b.holding) : ''} · ${status}</div></div>
+      <div class="mid"><div class="desc">${esc(b.name)}</div><div class="meta">${esc(b.category || '')}${b.account ? ' · ' + esc(b.account) : ''}${b.loan ? ' · loan: ' + esc(b.loan) : ''}${b.holding ? ' · adds to: ' + esc(b.holding) : ''}${b.payTo ? ' · pays: ' + esc(b.payTo) : ''} · ${status}</div></div>
       <div class="amt">${money(b.amount)}</div>
       <div class="acts">${live && !done && Plans.inRange(b, cur) ? `<button class="icon-btn" data-bpost="${b.id}" aria-label="Add this month's entry now" title="Add this month's entry now">${icon('check')}</button>` : ''}
         <button class="icon-btn" data-bedit="${b.id}" aria-label="Edit">${icon('edit')}</button><button class="icon-btn" data-bdel="${b.id}" aria-label="Delete">${icon('trash')}</button></div></div>`;
@@ -178,6 +188,7 @@ function billForm(b) {
     <div class="row"><label>Payment method<select name="method">${opts(uniqList([...PAY_METHODS, b.method].filter(Boolean)), b.method)}</select></label>
       <label>Loan (optional)<select name="loan">${opts(Store.data.Loans.map(l => l.name), b.loan, 'None')}</select></label></div>
     ${Store.data.Holdings.some(h => h.type === 'Chit Fund') ? `<label>Chit fund (optional: each payment adds to it)<select name="holding">${opts(Store.data.Holdings.filter(h => h.type === 'Chit Fund').map(h => h.name), b.holding, 'None')}</select></label>` : ''}
+    <label>Pays off (optional: a card payment lowers what you owe instead of counting as spending)<select name="payTo">${opts(Store.data.Banks.filter(x => isLiab(x)).map(x => x.name), b.payTo, 'None')}</select></label>
     <div class="row"><label>First month<input name="startMonth" type="month" value="${esc(String(b.startMonth || '').slice(0, 7))}"></label>
       <label>Last month (optional)<input name="endMonth" type="month" value="${esc(String(b.endMonth || '').slice(0, 7))}"></label></div>
     <label class="row" style="flex-wrap:nowrap"><input type="checkbox" name="adjustBalance" ${isOn(b.adjustBalance) ? 'checked' : ''} style="flex:0 0 auto"><span>Also take it off the account balance when it's added</span></label>
@@ -189,7 +200,7 @@ function billForm(b) {
       // a new bill whose day has already passed this month starts next month, so nothing is added twice
       const start = v.startMonth || (Plans.dateIn({ day }, cur) < today() ? addMonths(cur, 1) : cur);
       const rec = { id: b.id || uid(), name: v.name.trim(), amount: +v.amount || 0, day, account: v.account, category: v.category, method: v.method,
-        startMonth: start, endMonth: v.endMonth || '', loan: v.loan, holding: v.holding || '', active: v.active ? 'yes' : 'no', adjustBalance: v.adjustBalance ? 'yes' : 'no', notes: v.notes };
+        startMonth: start, endMonth: v.endMonth || '', loan: v.loan, holding: v.holding || '', payTo: v.payTo || '', active: v.active ? 'yes' : 'no', adjustBalance: v.adjustBalance ? 'yes' : 'no', notes: v.notes };
       if (isNew) Store.data.Bills.push(rec); else Object.assign(Store.data.Bills.find(x => x.id === b.id), rec);
       Store.commit(); UI.close(); render(); UI.toast(`Saved. First entry: ${fmtDay(Plans.dateIn(rec, start))}`); };
   });

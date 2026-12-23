@@ -7,7 +7,7 @@ const SCHEMA = {
   Holdings: ['id', 'type', 'name', 'symbol', 'qty', 'avgPrice', 'price', 'priceAt', 'broker', 'purity', 'buyDate', 'notes', 'chitValue', 'months', 'paidCount'],
   Settings: ['key', 'value'],
   Lists: ['list', 'value', 'detail', 'type'], // categories, keyword rules, bank names, purposes, gold purities...
-  Bills: ['id', 'name', 'amount', 'day', 'account', 'category', 'method', 'startMonth', 'endMonth', 'loan', 'holding', 'active', 'adjustBalance', 'notes'],
+  Bills: ['id', 'name', 'amount', 'day', 'account', 'category', 'method', 'startMonth', 'endMonth', 'loan', 'holding', 'payTo', 'active', 'adjustBalance', 'notes'],
   Loans: ['id', 'name', 'lender', 'principal', 'outstanding', 'rate', 'emi', 'startDate', 'endDate', 'account', 'notes', 'updated'],
   NetWorth: ['month', 'cash', 'investments', 'cardDebt', 'loans', 'netWorth', 'updated']
 };
