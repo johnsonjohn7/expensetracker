@@ -544,6 +544,16 @@ const Rain = {
 };
 
 /* ---------- boot ---------- */
+/** Top-bar refresh: save pending app changes, then re-read data/expenses.xlsx (e.g. after editing it in Excel). */
+async function reloadFromFile() {
+  const b = $('#btn-reload'); if (b.disabled) return;
+  b.disabled = true; b.classList.add('spinning');
+  try {
+    if (Store.dirty) await FileStore.save();   // never lose app edits; asks if Excel changed the file too
+    if (!Store.dirty) { await FileStore.load(); render(); }
+    UI.toast(FileStore.online ? 'Reloaded from expenses.xlsx ✓' : 'Server offline - start start.command');
+  } finally { b.disabled = false; b.classList.remove('spinning'); }
+}
 function showApp() {
   ['#shell', '#bottom-nav', '#fab'].forEach(s => $(s).classList.remove('hidden'));
   $('#side-user').innerHTML = `${icon('list')} data/expenses.xlsx`;
@@ -556,8 +566,10 @@ function boot() {
   addEventListener('keydown', e => {
     if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || $('#modal').open || e.metaKey || e.ctrlKey) return;
     if (e.key === 'n') { e.preventDefault(); txForm(); }
+    if (e.key === 'r') { e.preventDefault(); reloadFromFile(); }
     if (e.key === '/') { e.preventDefault(); location.hash = '#/transactions'; setTimeout(() => $('#f-q')?.focus(), 50); }
   });
+  $('#btn-reload').onclick = reloadFromFile;
   showApp();
   FileStore.load().then(render).then(() => Invest.refresh()).then(r => r?.changed && render());
   addEventListener('focus', () => FileStore.refreshIfChanged());
