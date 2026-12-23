@@ -125,7 +125,7 @@ Views.plans = () => {
   };
   const loanRow = l => {
     const i = Plans.info(l), ends = i.endMk ? fmtMonth(i.endMk) : '';
-    const meta = [l.lender && esc(l.lender), l.rate ? l.rate + '%' : '', i.E ? 'EMI ' + money(i.E) : '',
+    const meta = [l.lender && esc(l.lender), l.account && 'on ' + esc(l.account), l.rate ? l.rate + '%' : '', i.E ? 'EMI ' + money(i.E) : '',
       i.n === Infinity ? '<span class="bad">EMI doesn\'t cover the interest</span>' : i.n != null ? `${i.n} month${i.n === 1 ? '' : 's'} left${ends ? ' · ends ' + ends : ''}` : '',
       i.interestLeft ? 'interest left ' + money(i.interestLeft) : ''].filter(Boolean).join(' · ');
     const pc = Plans.preclose().find(x => x.loan.id === l.id);
