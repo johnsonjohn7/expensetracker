@@ -57,6 +57,8 @@ main:focus{outline:none}
 .fab{position:fixed;right:18px;bottom:calc(var(--nav-h) + 18px + env(safe-area-inset-bottom));z-index:31;width:60px;height:60px;border-radius:50%;border:none;background:var(--g1);color:#001a06;box-shadow:0 0 0 4px rgba(0,255,65,.15),0 0 22px rgba(0,255,65,.5);cursor:pointer;display:grid;place-items:center}
 .fab .ic{width:30px;height:30px;stroke-width:3}
 
+/* phones: account name + label get the full width; amount and buttons go to a second line */
+@media (max-width:600px){.bank-row{flex-wrap:wrap;row-gap:4px}.bank-row .mid{flex:1 1 calc(100% - 50px)}.bank-row .amt{flex:1;margin-left:50px;text-align:left;align-self:center}.bank-row .acts{align-self:center}}
 @media (min-width:960px){
   #sidebar{transform:none}
   .main-wrap{margin-left:250px}
