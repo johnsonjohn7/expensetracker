@@ -6,9 +6,13 @@ const SCHEMA = {
   Goals: ['id', 'name', 'target', 'saved', 'deadline', 'account'],
   Holdings: ['id', 'type', 'name', 'symbol', 'qty', 'avgPrice', 'price', 'priceAt', 'broker', 'purity', 'buyDate', 'notes'],
   Settings: ['key', 'value'],
-  Lists: ['list', 'value', 'detail', 'type'] // categories, keyword rules, bank names, purposes, gold purities...
+  Lists: ['list', 'value', 'detail', 'type'], // categories, keyword rules, bank names, purposes, gold purities...
+  Bills: ['id', 'name', 'amount', 'day', 'account', 'category', 'method', 'startMonth', 'endMonth', 'loan', 'active', 'adjustBalance', 'notes'],
+  Loans: ['id', 'name', 'lender', 'principal', 'outstanding', 'rate', 'emi', 'startDate', 'endDate', 'account', 'notes', 'updated'],
+  NetWorth: ['month', 'cash', 'investments', 'cardDebt', 'loans', 'netWorth', 'updated']
 };
-const NUM_FIELDS = new Set(['amount', 'balance', 'limit', 'target', 'saved', 'billDay', 'dueDay', 'minBal', 'emiAmt', 'qty', 'avgPrice', 'price']);
+const NUM_FIELDS = new Set(['amount', 'balance', 'limit', 'target', 'saved', 'billDay', 'dueDay', 'minBal', 'emiAmt', 'qty', 'avgPrice', 'price',
+  'day', 'principal', 'outstanding', 'rate', 'emi', 'cash', 'investments', 'cardDebt', 'loans', 'netWorth']);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 const Store = {
@@ -103,7 +107,7 @@ const FileStore = {
   merge(local) {
     let added = false;
     for (const t of Object.keys(SCHEMA)) {
-      const key = t === 'Budgets' ? o => o.category : t === 'Settings' ? o => o.key : t === 'Lists' ? o => o.list && `${o.list}|${o.value}|${o.detail}` : o => o.id;
+      const key = t === 'Budgets' ? o => o.category : t === 'Settings' ? o => o.key : t === 'Lists' ? o => o.list && `${o.list}|${o.value}|${o.detail}` : t === 'NetWorth' ? o => o.month : o => o.id;
       const have = new Set(Store.data[t].map(key));
       for (const o of local[t] || []) if (key(o) && !have.has(key(o))) { Store.data[t].push(o); added = true; }
     }
@@ -134,6 +138,7 @@ const FileStore = {
     }
     for (const b of Store.data.Banks) b.id ||= uid();
     for (const g of Store.data.Goals) g.id ||= uid();
+    for (const t of ['Bills', 'Loans']) for (const o of Store.data[t]) o.id ||= uid();
   },
   buildWorkbook() {
     const wb = XLSX.utils.book_new();
@@ -160,6 +165,7 @@ const FileStore = {
         headers: { 'Content-Type': 'application/octet-stream', 'X-Base-Mtime': String(this.mtime), ...(force ? { 'X-Force': '1' } : {}) } });
       this.online = true;
       if (r.status === 409) return this.conflict();
+      if (r.status === 412) { const j = await r.json().catch(() => ({})); UI.sync('err'); UI.toast(j.error || 'Old version of the page - reloading'); setTimeout(() => location.reload(), 2500); return; }
       const j = await r.json();
       if (!r.ok) { UI.sync('err'); UI.toast(j.error || 'Save failed'); return; }
       this.setMtime(j.mtime); Store.dirty = false; Store.saveLocal(); UI.sync('ok');

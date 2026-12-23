@@ -11,7 +11,8 @@ Serves the website and stores all data in  data/expenses.xlsx  next to this file
                      overwriting edits made in Excel meanwhile (returns 409 on conflict).
 A dated backup is kept in data/backups/ (one per day, last 30 days).
 """
-import json, os, shutil, socket, sys, time, threading, urllib.parse, urllib.request
+import io, json, os, re, shutil, socket, sys, time, threading, urllib.parse, urllib.request, zipfile
+import xml.etree.ElementTree as ET
 from datetime import date
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
@@ -165,6 +166,11 @@ class Handler(SimpleHTTPRequestHandler):
         force = self.headers.get("X-Force") == "1"
         if not force and base is not None and os.path.exists(DATA_FILE) and abs(float(base) - mtime()) > 0.001:
             return self.json(409, {"error": "file changed on disk", "mtime": mtime()})
+        if os.path.exists(DATA_FILE):
+            gone = dropped_parts(body)
+            if gone:  # refused even with X-Force: never let an outdated page strip data
+                print(f"  refused a save that would remove: {', '.join(gone[:8])}", flush=True)
+                return self.json(412, {"error": "This page is an old version of the app. Reload it (Cmd+Shift+R). Saving would remove: " + ", ".join(gone[:8]), "outdated": True})
         os.makedirs(DATA_DIR, exist_ok=True)
         backup()
         tmp = DATA_FILE + ".tmp"
@@ -176,6 +182,55 @@ class Handler(SimpleHTTPRequestHandler):
             os.remove(tmp)
             return self.json(423, {"error": "file is locked - close it in Excel and try again"})
         self.json(200, {"ok": True, "mtime": mtime()})
+
+
+def xlsx_layout(data):
+    """{sheet name: set of header names} of an .xlsx, read with the standard library only."""
+    ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+          "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+          "p": "http://schemas.openxmlformats.org/package/2006/relationships"}
+    z = zipfile.ZipFile(io.BytesIO(data))
+    shared = []
+    if "xl/sharedStrings.xml" in z.namelist():
+        for si in ET.fromstring(z.read("xl/sharedStrings.xml")).findall("m:si", ns):
+            shared.append("".join(t.text or "" for t in si.iter("{%s}t" % ns["m"])))
+    rels = {r.get("Id"): r.get("Target") for r in ET.fromstring(z.read("xl/_rels/workbook.xml.rels")).findall("p:Relationship", ns)}
+    out = {}
+    for sh in ET.fromstring(z.read("xl/workbook.xml")).find("m:sheets", ns).findall("m:sheet", ns):
+        target = rels.get(sh.get("{%s}id" % ns["r"]), "")
+        path = target.lstrip("/") if target.startswith("/") else "xl/" + target
+        heads = set()
+        if path in z.namelist():
+            row = ET.fromstring(z.read(path)).find("m:sheetData/m:row", ns)
+            for c in (row if row is not None else []):
+                t, v = c.get("t"), c.find("m:v", ns)
+                if t == "s" and v is not None:
+                    val = shared[int(v.text)]
+                elif t == "inlineStr":
+                    val = "".join(x.text or "" for x in c.iter("{%s}t" % ns["m"]))
+                else:
+                    val = v.text if v is not None else ""
+                if val and val.strip():
+                    heads.add(val.strip())
+        out[sh.get("name")] = heads
+    return out
+
+
+def dropped_parts(new_body):
+    """Sheets or columns the saved file has that the upload would remove (a page running old code)."""
+    try:
+        with open(DATA_FILE, "rb") as f:
+            old = xlsx_layout(f.read())
+        new = xlsx_layout(new_body)
+    except Exception:
+        return []
+    gone = []
+    for sheet, cols in old.items():
+        if sheet not in new:
+            gone.append(sheet)
+        else:
+            gone += [f"{sheet}.{c}" for c in sorted(cols - new[sheet])]
+    return gone
 
 
 def lan_ip():

@@ -79,3 +79,15 @@ It works on the laptop and on a phone on the same Wi-Fi, and both save to the sa
 - `salary.forNextMonth = true`: a salary received on or after `salary.salaryDay` counts as next month's income.
 - A file without a Lists sheet is filled from `templates/expenses-template.xlsx`. Old JSON settings are converted automatically.
 - Sheets and columns the app doesn't know are kept when saving. An outdated page reloads instead of saving.
+
+## Bills, loans, net worth history (Dec 2026), in js/plans.js
+- **Bills sheet:** fixed monthly bills, added to Transactions automatically on their day.
+  - `source = bill:<id>:<YYYY-MM>`. Setting `bills.lastPosted` makes sure a deleted entry is not re-added.
+  - `startMonth` / `endMonth` limit the months; `active` = no pauses a bill.
+  - `adjustBalance` = yes also takes the amount off the account balance.
+  - A bill linked to a loan (`loan` = loan name) lowers that loan's outstanding: EMI minus one month's interest.
+- **Loans sheet:** months left and interest left. The lender's `endDate` wins over the calculated payoff.
+- **NetWorth sheet:** one row per month (cash, investments, card debt, loans, net worth), kept current on every save. Loans count as debt.
+- New "Bills & Loans" page; next-7-days bills panel on the Dashboard; net worth history on Insights.
+- `Payment method` list moved to the Lists sheet.
+- **server.py** refuses (412) any save that would remove a sheet or column the file already has, even with X-Force. This blocks old browser tabs, which twice wiped the account labels.

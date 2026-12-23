@@ -13,6 +13,7 @@ Object.defineProperties(globalThis, {
   PURPOSES: { get: () => listOf('Account purpose').map(r => r.value) },
   ACCOUNT_TYPES: { get: () => uniqList([...listOf('Account type').map(r => r.value), 'Savings', 'Credit Card']) },
   BANK_NAMES: { get: () => listOf('Bank name').map(r => r.value) },
+  PAY_METHODS: { get: () => uniqList([...listOf('Payment method').map(r => r.value), 'Other']) },
   CAT_RULES: { get: () => { const L = listOf('Keyword rule'), src = JSON.stringify(L);
     if (src !== ruleCache.src) ruleCache = { src, rules: L.map(r => { try { return [r.value, new RegExp(r.detail, 'i'), r.type]; } catch { return null; } }).filter(Boolean) };
     return ruleCache.rules; } }

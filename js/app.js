@@ -376,7 +376,7 @@ function txForm(t) {
     <div class="row"><label>Date<input name="date" type="date" required value="${t.date}"></label>
       <label>Account<select name="account">${accounts().map(a => `<option ${a === t.account ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></label></div>
     <div id="acc-warn" class="small warn" style="margin:-4px 0 10px"></div>
-    <div class="row"><label>Payment method<select name="method">${['UPI', 'Credit Card', 'Debit Card', 'Cash', 'Net Banking', 'Wallet', 'Auto-debit', 'Other'].map(m => `<option ${m === t.method ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+    <div class="row"><label>Payment method<select name="method">${uniqList([...PAY_METHODS, t.method].filter(Boolean)).map(m => `<option ${m === t.method ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
       <label>Notes<input name="notes" value="${esc(t.notes || '')}"></label></div>
     <label class="row" style="flex-wrap:nowrap"><input type="checkbox" name="adjbal" ${isNew || /-bal$/.test(t.source || '') ? 'checked' : ''} style="flex:0 0 auto"><span>Update account balance (card: adds to amount owed)</span></label>
     <button class="btn primary block" type="submit">${icon('check')}Save</button></form>`, d => {
