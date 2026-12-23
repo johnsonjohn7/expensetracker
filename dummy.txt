@@ -33,8 +33,14 @@ Everything is saved to  data/expenses.xlsx , which is created automatically the 
 - You can open it in Excel or Numbers and add rows. Close the file and go back to the browser tab to see them.
 - Daily backups are kept in  data/backups/  (last 30 days).
 - data/ is git-ignored, so your personal data is never committed or pushed.
-- templates/expenses-template.xlsx shows the file layout (sheets and columns). To start from it, copy it to
-  data/expenses.xlsx before the first run, and delete the example row.
+- templates/expenses-template.xlsx is the blank starting file. On the first run the app copies its default lists
+  (categories, keyword rules, bank names, payment methods, gold purities) into your file. Nothing personal is in it.
+- Sheets in the file:
+    Transactions, Banks, Budgets, Goals, Holdings (stocks, funds, gold, insurance plans, chit funds),
+    Bills (fixed monthly bills, added automatically on their day), Loans, NetWorth (one row per month),
+    Settings (one row per setting, e.g. salary.toAmt) and Lists (every dropdown list; edit them freely).
+- Edit the file in Excel only while the site isn't saving, then press the refresh button at the top of the site.
+  The server refuses any save that would delete a sheet or column, so an old browser tab can't damage the file.
 
 4. Use it on your phone
 -----------------------
@@ -54,6 +60,11 @@ Only do this on a home network you trust: there's no password.
 7. Investments   -> add stocks (e.g. RELIANCE on NSE), mutual funds (search by name) and gold (grams + purity).
                     Prices update automatically when online. Set a gold target in grams or value.
 8. Savings       -> goals, emergency fund, savings growth calculator and savings ideas.
+9. Bills & Loans -> fixed monthly bills (rent, EMIs, SIPs) and loans (outstanding, rate, end date). Each EMI
+                    lowers the loan; a bill can also pay off a credit card. Chit funds can be linked to a bill.
+10. Salary day   -> Banks -> Salary day splits your salary between accounts. The plan is saved in Settings
+                    (salary.* rows). Set salary.forNextMonth = true if a salary paid late in the month is for
+                    the next month.
 
 Optional: free AI advice
 ------------------------
