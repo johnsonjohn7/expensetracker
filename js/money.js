@@ -3,9 +3,10 @@ const goalSaved = g => { const b = g.account && Store.data.Banks.find(x => x.nam
 const r2 = v => Math.round(v * 100) / 100;
 
 function salaryPlan() {
-  const names = Store.data.Banks.map(b => b.name), pick = (re, d) => names.find(n => re.test(n)) || d || names[0] || '';
-  return Object.assign({ account: pick(/standard chartered/i), toAcc: pick(/hdfc/i), toAmt: 15000, restAcc: pick(/^icici bank$/i),
-    motherAmt: 20000, motherAcc: pick(/hdfc/i), last: 80000, refill: 0, refillNote: '', salaryDay: 24 }, Store.get('salaryPlan', {}));
+  // everything comes from the Settings sheet (salary.* rows); nothing personal is kept in the code
+  const first = Store.data.Banks[0]?.name || '';
+  return Store.group('salary', { account: first, toAcc: first, toAmt: 0, restAcc: first, extraAmt: 0, extraAcc: first, extraLabel: 'Extra income',
+    extraCategory: 'Other Income', extraPurpose: '', forNextMonth: false, last: 0, refill: 0, refillNote: '', salaryDay: 0 });
 }
 
 /** Move money between two of your accounts. Recorded as a pair of "Transfers" rows, which are never counted as spending or income. */
@@ -53,8 +54,8 @@ function salaryForm() {
     ${p.refill > 0 ? `<label class="row" style="flex-wrap:nowrap"><input type="checkbox" name="refill" checked style="flex:0 0 auto"><span>One-time refill: <b>+${money(p.refill)}</b> to ${esc(p.toAcc)}${p.refillNote ? ` <span class="muted">(${esc(p.refillNote)})</span>` : ''}</span></label>` : ''}
     <label>Send the rest to<select name="restAcc">${accOpts(p.restAcc)}</select></label>
     <div class="panel" style="margin:6px 0 10px;padding:12px">
-      <label class="row" style="flex-wrap:nowrap;margin:0"><input type="checkbox" name="mother" checked style="flex:0 0 auto"><span>Mother's contribution received</span></label>
-      <div class="row" id="m-row"><label>Amount<input name="motherAmt" type="number" inputmode="decimal" value="${p.motherAmt}"></label><label>Into<select name="motherAcc">${accOpts(p.motherAcc)}</select></label></div>
+      <label class="row" style="flex-wrap:nowrap;margin:0"><input type="checkbox" name="extra" checked style="flex:0 0 auto"><span>${esc(p.extraLabel)} received</span></label>
+      <div class="row" id="m-row"><label>Amount<input name="extraAmt" type="number" inputmode="decimal" value="${p.extraAmt}"></label><label>Into<select name="extraAcc">${accOpts(p.extraAcc)}</select></label></div>
       <label class="row hidden" id="cover-row" style="flex-wrap:nowrap;margin:0"><input type="checkbox" name="cover" checked style="flex:0 0 auto"><span id="cover-txt"></span></label>
     </div>
     <div id="sf-sum" class="small mono"></div>
@@ -62,13 +63,13 @@ function salaryForm() {
     <button class="btn primary block">${icon('check')}Record salary &amp; split</button></form>`, d => {
     const f = $('#sf', d);
     const calc = () => {
-      const sal = +f.salary.value || 0, m = f.mother.checked, mAmt = +f.motherAmt.value || 0, cover = !m && f.cover.checked;
+      const sal = +f.salary.value || 0, m = f.extra.checked, mAmt = +f.extraAmt.value || 0, cover = !m && f.cover.checked;
       const refill = f.elements.refill?.checked ? p.refill : 0;
       const extra = cover ? mAmt : 0, toAmt = (+f.toAmt.value || 0) + extra + refill, rest = sal - toAmt;
       $('#m-row', f).classList.toggle('hidden', !m); $('#cover-row', f).classList.toggle('hidden', m);
       $('#cover-txt', f).textContent = `Cover the missing ${money(mAmt)} from my salary (send it to ${f.toAcc.value} too)`;
-      $('#sf-sum', f).innerHTML = `+ ${money(sal)} into ${esc(f.account.value)}<br>→ ${money(toAmt)} to ${esc(f.toAcc.value)}${extra ? ' (incl. mother\'s share)' : ''}${refill ? ` (incl. ${money(refill)} refill)` : ''}<br>→ ${money(Math.max(0, rest))} to ${esc(f.restAcc.value)}`
-        + (m ? `<br>+ ${money(mAmt)} from mother into ${esc(f.motherAcc.value)}` : `<br><span class="warn">⚠ ${cover ? `Covering mother's share leaves ${money(Math.max(0, rest))} for spending this month` : `${esc(f.toAcc.value)} will be ${money(mAmt)} short for the land loan EMI`}</span>`)
+      $('#sf-sum', f).innerHTML = `+ ${money(sal)} into ${esc(f.account.value)}<br>→ ${money(toAmt)} to ${esc(f.toAcc.value)}${extra ? ` (incl. ${esc(p.extraLabel)})` : ''}${refill ? ` (incl. ${money(refill)} refill)` : ''}<br>→ ${money(Math.max(0, rest))} to ${esc(f.restAcc.value)}`
+        + (m ? `<br>+ ${money(mAmt)} ${esc(p.extraLabel)} into ${esc(f.extraAcc.value)}` : `<br><span class="warn">⚠ ${cover ? `Covering ${esc(p.extraLabel)} leaves ${money(Math.max(0, rest))} for spending this month` : `${esc(f.toAcc.value)} will be ${money(mAmt)} short${p.extraPurpose ? ' for the ' + esc(p.extraPurpose) : ''}`}</span>`)
         + (rest < 0 ? '<br><span class="bad">Salary is less than the amounts to send</span>' : '');
       return { sal, m, mAmt, toAmt, rest, refill };
     };
@@ -77,30 +78,31 @@ function salaryForm() {
       e.preventDefault(); const c = calc(), date = f.date.value;
       if (!(c.sal > 0)) return UI.toast('Enter the salary amount');
       if (c.rest < 0) return UI.toast('Salary is less than the amounts to send');
-      if (Store.data.Transactions.some(t => t.category === 'Salary' && monthKey(t.date) === monthKey(date)) &&
-          !confirm(`A salary is already recorded for ${fmtMonth(monthKey(date))}. Record another one?`)) return;
-      addIncome('Salary', 'Salary', c.sal, f.account.value, date, 'Recorded with Salary day');
-      if (c.m && c.mAmt > 0) addIncome("Mother's contribution (land loan)", 'Other Income', c.mAmt, f.motherAcc.value, date, 'Monthly support towards land loan');
-      if (c.toAmt > 0) moveMoney(f.account.value, f.toAcc.value, c.toAmt, date, c.m ? 'Monthly split' : "Monthly split (incl. mother's share)");
+      const forM = incomeMonth({ category: 'Salary', date });
+      if (salaryFor(forM) && !confirm(`A salary is already recorded for ${fmtMonth(forM)}. Record another one?`)) return;
+      addIncome(`Salary (${fmtMonth(forM)})`, 'Salary', c.sal, f.account.value, date, 'Recorded with Salary day');
+      if (c.m && c.mAmt > 0) addIncome(p.extraLabel, p.extraCategory || 'Other Income', c.mAmt, f.extraAcc.value, date, p.extraPurpose ? 'Towards ' + p.extraPurpose : 'Monthly extra income');
+      if (c.toAmt > 0) moveMoney(f.account.value, f.toAcc.value, c.toAmt, date, c.m ? 'Monthly split' : `Monthly split (incl. ${p.extraLabel})`);
       if (c.rest > 0) moveMoney(f.account.value, f.restAcc.value, c.rest, date, 'Monthly split - rest of salary');
       const keepRefill = c.refill ? { refill: 0, refillNote: '' } : { refill: p.refill, refillNote: p.refillNote };
-      Store.set('salaryPlan', f.save.checked ? { account: f.account.value, toAcc: f.toAcc.value, toAmt: +f.toAmt.value || 0, restAcc: f.restAcc.value, motherAmt: c.mAmt, motherAcc: f.motherAcc.value, last: c.sal, ...keepRefill } : { ...Store.get('salaryPlan', {}), ...keepRefill });
+      Store.setGroup('salary', f.save.checked ? { account: f.account.value, toAcc: f.toAcc.value, toAmt: +f.toAmt.value || 0, restAcc: f.restAcc.value, extraAmt: c.mAmt, extraAcc: f.extraAcc.value, last: c.sal, ...keepRefill } : { ...keepRefill });
       Store.commit(); UI.close(); render();
-      UI.toast(c.m ? 'Salary recorded and split ✓' : "Salary recorded. Mother's share marked as not received");
+      UI.toast(c.m ? 'Salary recorded and split ✓' : `Salary recorded. ${p.extraLabel} marked as not received`);
     };
   });
 }
 
-/* advice: remind when mother's share is missing this month */
+/* advice: salary-day, refill and missing extra-income reminders */
 (() => {
   const base = Analytics.advice.bind(Analytics);
   Analytics.advice = function () {
     const out = base(), p = salaryPlan(), mk = monthKey(today()), tx = Store.data.Transactions.filter(t => monthKey(t.date) === mk);
-    if (p.salaryDay && new Date().getDate() >= p.salaryDay && !tx.some(t => t.category === 'Salary'))
+    const nextSal = p.forNextMonth === true ? addMonths(mk, 1) : mk;
+    if (p.salaryDay && new Date().getDate() >= p.salaryDay && !salaryFor(nextSal))
       out.unshift({ title: "Salary day: record this month's salary", text: `Salary is expected by the ${p.salaryDay}th in ${p.account}. Banks → Salary day sends ${money(p.toAmt + (p.refill || 0))} to ${p.toAcc} and the rest to ${p.restAcc}. Pay the credit card in full from it before its due date.`, save: 0 });
     if (p.refill > 0) out.unshift({ title: `Next salary: refill ${p.toAcc} with ${money(p.refill)}`, text: `${p.refillNote || 'Money used from this account'}. Salary day will add it to the ${p.toAcc} transfer automatically.`, save: 0 });
-    if (p.motherAmt && tx.some(t => t.category === 'Salary') && !tx.some(t => /mother/i.test(t.description) && t.type === 'income'))
-      out.unshift({ title: `Mother's ${money(p.motherAmt)} not recorded this month`, text: `${p.motherAcc} needs it for the land loan EMI. If it isn't coming, cover it with Banks → Transfer, or from your land loan buffer.`, save: 0 });
+    if (p.extraAmt && salaryFor(mk) && !tx.some(t => t.description === p.extraLabel && t.type === 'income'))
+      out.unshift({ title: `${p.extraLabel}: ${money(p.extraAmt)} not recorded this month`, text: `${p.extraAcc} needs it${p.extraPurpose ? ' for the ' + p.extraPurpose : ''}. If it isn't coming, cover it with Banks → Transfer or from your savings.`, save: 0 });
     return out;
   };
 })();

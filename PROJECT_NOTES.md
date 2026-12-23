@@ -66,3 +66,16 @@ It works on the laptop and on a phone on the same Wi-Fi, and both save to the sa
 1. **Currency:** the default is ₹ INR. Confirm it, or change it in Settings.
 2. **Banks:** which banks are used? A sample statement with the numbers removed would help tune the PDF reading for that format.
 3. **Access from outside home Wi-Fi:** not set up. The site only works while the Mac is on and the server is running.
+
+## Data lives in the Excel file, not in the code (Dec 2026)
+- **Lists sheet** (`list | value | detail | type`) holds every list the app uses:
+  - `Expense category`: detail = Need / Want / Not spending
+  - `Income category`: detail "Not income" excludes it (e.g. Transfers)
+  - `Account purpose`, `Account type`, `Bank name`, `Gold form`
+  - `Gold purity`: detail = fineness, e.g. 22K → 0.916
+  - `Keyword rule`: value = category, detail = regex pattern, type = income/expense/blank
+  - `Learned rule`: value = category, detail = merchant
+- **Settings sheet** has one row per field: `salary.*`, `gold.*`, `currency`, `emergencyAcc`.
+- `salary.forNextMonth = true`: a salary received on or after `salary.salaryDay` counts as next month's income.
+- A file without a Lists sheet is filled from `templates/expenses-template.xlsx`. Old JSON settings are converted automatically.
+- Sheets and columns the app doesn't know are kept when saving. An outdated page reloads instead of saving.

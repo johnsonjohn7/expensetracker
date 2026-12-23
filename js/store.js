@@ -5,7 +5,8 @@ const SCHEMA = {
   Budgets: ['category', 'limit'],
   Goals: ['id', 'name', 'target', 'saved', 'deadline', 'account'],
   Holdings: ['id', 'type', 'name', 'symbol', 'qty', 'avgPrice', 'price', 'priceAt', 'broker', 'purity', 'buyDate', 'notes'],
-  Settings: ['key', 'value']
+  Settings: ['key', 'value'],
+  Lists: ['list', 'value', 'detail', 'type'] // categories, keyword rules, bank names, purposes, gold purities...
 };
 const NUM_FIELDS = new Set(['amount', 'balance', 'limit', 'target', 'saved', 'billDay', 'dueDay', 'minBal', 'emiAmt', 'qty', 'avgPrice', 'price']);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -34,8 +35,21 @@ const Store = {
     try { return JSON.parse(r.value); } catch { return r.value; }
   },
   set(key, val) {
-    const v = JSON.stringify(val), r = this.data.Settings.find(s => s.key === key);
+    const v = typeof val === 'string' ? val : JSON.stringify(val), r = this.data.Settings.find(s => s.key === key);
     r ? (r.value = v) : this.data.Settings.push({ key, value: v });
+    this.commit();
+  },
+  // a group of settings kept as one row per field (e.g. salary.toAmt), so each is editable in Excel
+  group(prefix, defs = {}) {
+    const o = { ...defs };
+    for (const s of this.data.Settings) if (s.key.startsWith(prefix + '.')) { const k = s.key.slice(prefix.length + 1);
+      let v; try { v = JSON.parse(s.value); } catch { v = s.value; }
+      o[k] = typeof defs[k] === 'string' ? String(s.value) : v; }
+    return o;
+  },
+  setGroup(prefix, obj) {
+    for (const [k, val] of Object.entries(obj)) { const key = `${prefix}.${k}`, v = typeof val === 'string' ? val : JSON.stringify(val), r = this.data.Settings.find(s => s.key === key);
+      r ? (r.value = v) : this.data.Settings.push({ key, value: v }); }
     this.commit();
   },
   // device-only preferences (never written to the file: API key, animation)
@@ -53,23 +67,45 @@ const FileStore = {
     try { r = await fetch('api/data', { cache: 'no-store' }); }
     catch { this.online = false; UI.sync('offline'); return; }
     this.online = true;
-    if (r.status === 404) { await this.save(true); return; }
+    if (r.status === 404) { await this.seedLists(); await this.save(true); return; }
     if (!r.ok) { UI.sync('err'); return; }
     const fileMtime = Number(r.headers.get('X-Mtime') || 0);
     if (Store.dirty && this.mtime) { await this.save(); return; } // unsaved app edits: save (asks if the file also changed)
     const before = this.mtime ? null : JSON.parse(JSON.stringify(Store.data)); // first time this browser meets the file
     this.readWorkbook(await r.arrayBuffer());
     this.setMtime(fileMtime); Store.dirty = false;
-    if (before && this.merge(before)) { await this.save(); return; } // keep data typed in this browser before
+    const changed = (before ? this.merge(before) : false) | this.migrate() | await this.seedLists();
+    if (changed) { Store.dirty = true; await this.save(); return; }
     Store.saveLocal(); UI.sync('ok');
+  },
+  /** Old single-cell JSON settings -> one row per field, and lists -> the Lists sheet. */
+  migrate() {
+    const S = Store.data.Settings, take = k => { const i = S.findIndex(s => s.key === k); if (i < 0) return null; const [r] = S.splice(i, 1); try { return JSON.parse(r.value); } catch { return null; } };
+    const put = (p, o) => { for (const [k, v] of Object.entries(o || {})) if (!S.some(s => s.key === `${p}.${k}`)) S.push({ key: `${p}.${k}`, value: typeof v === 'string' ? v : JSON.stringify(v) }); };
+    const L = Store.data.Lists, add = (list, value, detail = '', type = '') => { if (!L.some(r => r.list === list && r.value === value && r.detail === detail)) L.push({ list, value, detail, type }); };
+    let n = 0, v;
+    if ((v = take('salaryPlan'))) { const { motherAmt, motherAcc, ...rest } = v; put('salary', { ...rest, extraAmt: motherAmt ?? 0, extraAcc: motherAcc ?? '' }); n++; }
+    if ((v = take('gold'))) { put('gold', v); n++; }
+    if ((v = take('rules'))) { for (const [m, c] of Object.entries(v)) add('Learned rule', c, m); n++; }
+    if ((v = take('customCats'))) { for (const c of v) add('Expense category', c, 'Want'); n++; }
+    return n > 0;
+  },
+  /** A file without a Lists sheet gets the default lists from templates/expenses-template.xlsx. */
+  async seedLists() {
+    if (Store.data.Lists.length) return false;
+    try { const r = await fetch('templates/expenses-template.xlsx', { cache: 'no-store' }); if (!r.ok) return false;
+      const ws = XLSX.read(await r.arrayBuffer(), { type: 'array' }).Sheets.Lists; if (!ws) return false;
+      Store.data.Lists = XLSX.utils.sheet_to_json(ws, { defval: '' }).filter(o => o.list && o.value).map(o => ({ list: String(o.list), value: String(o.value), detail: String(o.detail), type: String(o.type) }));
+      return Store.data.Lists.length > 0;
+    } catch { return false; }
   },
   /** Add rows from an older local copy that the file does not have yet. Returns true if anything was added. */
   merge(local) {
     let added = false;
     for (const t of Object.keys(SCHEMA)) {
-      const key = t === 'Budgets' ? 'category' : t === 'Settings' ? 'key' : 'id';
-      const have = new Set(Store.data[t].map(o => o[key]));
-      for (const o of local[t] || []) if (o[key] && !have.has(o[key])) { Store.data[t].push(o); added = true; }
+      const key = t === 'Budgets' ? o => o.category : t === 'Settings' ? o => o.key : t === 'Lists' ? o => o.list && `${o.list}|${o.value}|${o.detail}` : o => o.id;
+      const have = new Set(Store.data[t].map(key));
+      for (const o of local[t] || []) if (key(o) && !have.has(key(o))) { Store.data[t].push(o); added = true; }
     }
     if (added) Store.dirty = true;
     return added;
@@ -77,6 +113,7 @@ const FileStore = {
   readWorkbook(buf) {
     const wb = XLSX.read(buf, { type: 'array' });
     this.unknownCols = [];
+    this.extraSheets = wb.SheetNames.filter(n => !SCHEMA[n]).map(n => [n, wb.Sheets[n]]);
     for (const t of Object.keys(SCHEMA)) {
       const ws = wb.Sheets[t]; if (!ws) { Store.data[t] = []; continue; }
       const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
@@ -108,6 +145,7 @@ const FileStore = {
       ws['!cols'] = cols.map(c => ({ wch: c === 'description' ? 40 : c === 'value' ? 60 : 14 }));
       XLSX.utils.book_append_sheet(wb, ws, t);
     }
+    for (const [n, ws] of this.extraSheets || []) XLSX.utils.book_append_sheet(wb, ws, n);
     return XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
   },
   schedule() {

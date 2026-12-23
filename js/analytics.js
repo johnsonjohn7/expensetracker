@@ -1,11 +1,22 @@
 /* In-browser analytics: forecasting (Holt smoothing + weighted average), anomalies,
    recurring payments, 50/30/20 split and rule-based advice. No API needed. */
-const CATEGORIES = ['Food & Dining', 'Groceries', 'Transport', 'Fuel', 'Shopping', 'Bills & Utilities', 'Rent', 'Health',
-  'Entertainment', 'Subscriptions', 'Travel', 'Education', 'EMI & Loans', 'Insurance', 'Personal Care', 'Gifts & Donations',
-  'Cash Withdrawal', 'Investments', 'Transfers', 'Other'];
-const INCOME_CATEGORIES = ['Salary', 'Business', 'Interest', 'Refund', 'Transfers', 'Other Income'];
-const NON_SPEND = new Set(['Investments', 'Transfers']);
-const NEEDS = new Set(['Groceries', 'Transport', 'Fuel', 'Bills & Utilities', 'Rent', 'Health', 'Education', 'EMI & Loans', 'Insurance']);
+// Every list below is read from the Lists sheet of data/expenses.xlsx (edit it there or in the app).
+const listOf = name => Store.data.Lists.filter(r => r.list === name && r.value);
+const uniqList = a => [...new Set(a)];
+let ruleCache = { src: null, rules: [] };
+Object.defineProperties(globalThis, {
+  CATEGORIES: { get: () => uniqList([...listOf('Expense category').map(r => r.value), 'Other']) },
+  INCOME_CATEGORIES: { get: () => uniqList([...listOf('Income category').map(r => r.value), 'Other Income']) },
+  NON_SPEND: { get: () => new Set(listOf('Expense category').filter(r => /not spend/i.test(r.detail)).map(r => r.value)) },
+  NOT_INCOME: { get: () => new Set(listOf('Income category').filter(r => /not income/i.test(r.detail)).map(r => r.value)) },
+  NEEDS: { get: () => new Set(listOf('Expense category').filter(r => /^need/i.test(r.detail)).map(r => r.value)) },
+  PURPOSES: { get: () => listOf('Account purpose').map(r => r.value) },
+  ACCOUNT_TYPES: { get: () => uniqList([...listOf('Account type').map(r => r.value), 'Savings', 'Credit Card']) },
+  BANK_NAMES: { get: () => listOf('Bank name').map(r => r.value) },
+  CAT_RULES: { get: () => { const L = listOf('Keyword rule'), src = JSON.stringify(L);
+    if (src !== ruleCache.src) ruleCache = { src, rules: L.map(r => { try { return [r.value, new RegExp(r.detail, 'i'), r.type]; } catch { return null; } }).filter(Boolean) };
+    return ruleCache.rules; } }
+});
 
 const pad = n => String(n).padStart(2, '0');
 const isoDate = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -17,6 +28,15 @@ const sum = a => a.reduce((s, x) => s + x, 0);
 const mean = a => a.length ? sum(a) / a.length : 0;
 const std = a => { const m = mean(a); return Math.sqrt(mean(a.map(x => (x - m) ** 2))); };
 
+/** Month an income counts for. With Settings salary.forNextMonth = true, a salary received on or after
+    salary.salaryDay pays for the next month (e.g. salary on 24 Nov = December's income). */
+function incomeMonth(t) {
+  const mk = monthKey(t.date); if (t.category !== 'Salary') return mk;
+  const p = Store.group('salary', { forNextMonth: false, salaryDay: 0 });
+  return p.forNextMonth === true && p.salaryDay && Number(t.date.slice(8, 10)) >= p.salaryDay ? addMonths(mk, 1) : mk;
+}
+const salaryFor = m => Store.data.Transactions.some(t => t.category === 'Salary' && t.type === 'income' && incomeMonth(t) === m);
+
 const Analytics = {
   tx() { return Store.data.Transactions; },
   isSpend(t) { return t.type === 'expense' && !NON_SPEND.has(t.category); },
@@ -25,9 +45,10 @@ const Analytics = {
   monthStats(mk) {
     const r = { spend: 0, income: 0, invest: 0, count: 0, byCat: {} };
     for (const t of this.tx()) {
+      if (t.type === 'income' && !NOT_INCOME.has(t.category)) { if (incomeMonth(t) === mk) r.income += t.amount; continue; }
       if (monthKey(t.date) !== mk) continue;
       if (this.isSpend(t)) { r.spend += t.amount; r.count++; r.byCat[t.category] = (r.byCat[t.category] || 0) + t.amount; }
-      else if (t.type === 'income' && t.category !== 'Transfers') r.income += t.amount;
+      else if (t.type === 'income' && !NOT_INCOME.has(t.category)) r.income += t.amount;
       else if (t.category === 'Investments') r.invest += t.amount;
     }
     return r;
@@ -208,39 +229,16 @@ const Analytics = {
   }
 };
 
-// Keyword categoriser (learned rules from your edits take priority)
-const CAT_RULES = [
-  ['Transfers', /credit ?card (bill|payment|pymt)|\bcc (bill|payment|pymt|payt)|card ?payment|payment received|payment - thank|thank you for (your )?payment|autopay|bbps.*card|\bcred\b|cred club/i],
-  ['Salary', /salary|payroll|sal cr/i, 'income'],
-  ['Interest', /interest|int\.? ?pd|int cr/i, 'income'],
-  ['Refund', /refund|reversal|cashback/i, 'income'],
-  ['Food & Dining', /swiggy|zomato|restaurant|cafe|coffee|starbucks|domino|pizza|mcdonald|kfc|burger|eatery|bakery|food|dine|uber ?eats|doordash|grubhub/i],
-  ['Groceries', /bigbasket|blinkit|zepto|grofer|dmart|grocery|supermarket|reliance fresh|more retail|instamart|walmart|costco|tesco|kirana|jiomart/i],
-  ['Fuel', /petrol|fuel|diesel|hpcl|bpcl|iocl|indian oil|shell|bharat petro/i],
-  ['Transport', /uber|ola|rapido|metro|irctc|railway|bus|cab|taxi|parking|fastag|toll|lyft/i],
-  ['Travel', /makemytrip|goibibo|airline|indigo|vistara|air india|flight|hotel|oyo|airbnb|booking\.com|cleartrip|yatra/i],
-  ['Subscriptions', /netflix|spotify|prime|hotstar|youtube|apple\.com|icloud|google storage|disney|sonyliv|zee5|subscription|chatgpt|openai/i],
-  ['Bills & Utilities', /electric|eb bill|bescom|tneb|tangedco|water|gas|broadband|airtel|jio|vodafone|vi |bsnl|recharge|dth|tata ?sky|bill ?pay|utility/i],
-  ['Rent', /rent|landlord|nobroker|housing/i],
-  ['Health', /pharma|medical|hospital|clinic|apollo|medplus|1mg|netmeds|doctor|diagnostic|lab|health/i],
-  ['Shopping', /amazon|flipkart|myntra|ajio|meesho|nykaa|mall|store|shop|decathlon|ikea|croma|reliance digital/i],
-  ['Entertainment', /movie|bookmyshow|pvr|inox|cinema|game|steam|playstation|concert|event/i],
-  ['Education', /school|college|tuition|course|udemy|coursera|byju|fees|exam|books/i],
-  ['EMI & Loans', /emi|loan|bajaj fin|home loan|repay/i],
-  ['Insurance', /insurance|lic |policy|premium|hdfc life|icici pru|star health/i],
-  ['Investments', /mutual fund|sip|zerodha|groww|upstox|kuvera|nps|ppf|fixed deposit|\bfd\b|stocks|demat|coin/i],
-  ['Cash Withdrawal', /atm|cash wd|cash withdrawal|nwd|awb/i],
-  ['Personal Care', /salon|spa|parlour|barber|grooming|gym|fitness|cult/i],
-  ['Gifts & Donations', /donation|charity|temple|church|gift|ngo/i]
-];
+// Keyword categoriser: Lists sheet rows 'Keyword rule' (value = category, detail = pattern, type = income/expense or blank).
+// Learned rules ('Learned rule': value = category, detail = merchant) take priority.
 function categorize(desc, type) {
-  const rules = Store.get('rules', {}), m = Analytics.merchant(desc);
-  if (m && rules[m]) return rules[m];
+  const m = Analytics.merchant(desc), learned = m && listOf('Learned rule').find(r => r.detail === m);
+  if (learned) return learned.value;
   for (const [cat, re, t] of CAT_RULES) if (re.test(desc) && (!t || t === type)) return cat;
   return type === 'income' ? 'Other Income' : 'Other';
 }
 function learnCategory(desc, cat) {
   const m = Analytics.merchant(desc); if (!m) return;
-  const rules = Store.get('rules', {}); if (rules[m] === cat) return;
-  rules[m] = cat; Store.set('rules', rules);
+  const r = Store.data.Lists.find(x => x.list === 'Learned rule' && x.detail === m); if (r?.value === cat) return;
+  r ? (r.value = cat) : Store.data.Lists.push({ list: 'Learned rule', value: cat, detail: m, type: '' }); Store.commit();
 }

@@ -1,12 +1,15 @@
 /* Investments: stocks (Yahoo, unofficial), mutual funds (AMFI NAV), gold (grams, purity, targets). */
-const PURITY = { '24K': 1, '22K': 0.916, '18K': 0.75, '14K': 0.585 };
-const GOLD_FORMS = ['Coin / Bar', 'Jewellery', 'Digital Gold', 'Sovereign Gold Bond'];
+// gold purities and forms come from the Lists sheet ('Gold purity': value = 22K, detail = 0.916; 'Gold form')
+Object.defineProperties(globalThis, {
+  PURITY: { get: () => Object.fromEntries(uniqList([...listOf('Gold purity').map(r => [r.value, Number(r.detail) || 1]), ['24K', 1]].map(JSON.stringify)).map(JSON.parse)) },
+  GOLD_FORMS: { get: () => listOf('Gold form').map(r => r.value) }
+});
 const OZ = 31.1035; // grams per troy ounce
 
 const Invest = {
   day: {}, // holding id -> previous close (for today's change; not saved)
 
-  gold() { return Object.assign({ auto: true, premium: 9, manual24: 0, rate24: 0, at: '', targetGrams: 0, targetValue: 0, targetDate: '' }, Store.get('gold', {})); },
+  gold() { return Store.group('gold', { auto: true, premium: 0, manual24: 0, rate24: 0, at: '', targetGrams: 0, targetValue: 0, targetDate: '' }); },
   rate24() { const g = this.gold(); return g.auto ? (g.rate24 || g.manual24) : (g.manual24 || g.rate24); },
   pureGrams(h) { return h.qty * (PURITY[h.purity] ?? 1); },
   price(h) { return h.type === 'Gold' ? (PURITY[h.purity] ?? 1) * this.rate24() : (h.price || h.avgPrice); },
@@ -37,7 +40,7 @@ const Invest = {
         for (const h of stocks) { const x = q[h.symbol]; if (x?.price) { h.price = x.price; h.priceAt = now; this.day[h.id] = x.prev; changed = true; } else failed.push(h.symbol); }
         if (needGold) {
           const gc = q['GC=F']?.price, fx = q['USDINR=X']?.price;
-          if (gc && fx) { g.rate24 = Math.round(gc * fx / OZ * (1 + g.premium / 100)); g.at = now; Store.data.Settings = Store.data.Settings.filter(s => s.key !== 'gold'); Store.data.Settings.push({ key: 'gold', value: JSON.stringify(g) }); changed = true; }
+          if (gc && fx) { g.rate24 = Math.round(gc * fx / OZ * (1 + g.premium / 100)); g.at = now; for (const [k, v] of [['rate24', String(g.rate24)], ['at', g.at]]) { const r = Store.data.Settings.find(s => s.key === 'gold.' + k); r ? (r.value = v) : Store.data.Settings.push({ key: 'gold.' + k, value: v }); } changed = true; }
           else failed.push('gold price');
         }
       }
@@ -197,7 +200,7 @@ function goldSettings() {
     <button class="btn primary block">${icon('check')}Save</button></form>`, d => {
     const f = $('#gs', d);
     f.onsubmit = async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(f));
-      Store.set('gold', { ...g, auto: v.auto === '1', premium: +v.premium || 0, manual24: +v.manual24 || 0, targetGrams: +v.targetGrams || 0, targetValue: +v.targetValue || 0, targetDate: v.targetDate });
+      Store.setGroup('gold', { ...g, auto: v.auto === '1', premium: +v.premium || 0, manual24: +v.manual24 || 0, targetGrams: +v.targetGrams || 0, targetValue: +v.targetValue || 0, targetDate: v.targetDate });
       UI.close(); render(); if (v.auto === '1') { const r = await Invest.refresh(true); if (r?.changed) render(); } };
   });
 }

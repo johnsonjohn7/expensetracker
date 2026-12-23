@@ -12,10 +12,9 @@ function money(v, dec = 0) {
 }
 const fmtMonth = mk => new Date(mk + '-01T00:00').toLocaleDateString(undefined, { month: 'short', year: '2-digit' });
 const fmtDay = d => new Date(d + 'T00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-const allCats = () => [...CATEGORIES, ...Store.get('customCats', [])];
+const allCats = () => CATEGORIES;
 const accounts = () => ['Cash', ...Store.data.Banks.map(b => b.name)];
 
-const PURPOSES = ['Salary', 'Spending', 'Savings', 'Emergency', 'Loan EMI'];
 const purposeSel = b => isLiab(b) ? '' : `<select class="purpose" data-purpose="${b.id}" aria-label="Purpose of ${esc(b.name)}"><option value="">Label…</option>${PURPOSES.map(p => `<option ${p === b.purpose ? 'selected' : ''}>${p}</option>`).join('')}</select>`;
 const VIEWS = [
   ['dashboard', 'Dashboard', 'home'], ['transactions', 'Transactions', 'list'], ['upload', 'Import Statement', 'upload'],
@@ -242,7 +241,7 @@ const Views = {
         <div class="row"><label>Currency (ISO code)<input id="s-cur" value="${esc(Store.get('currency', APP_CONFIG.DEFAULT_CURRENCY))}" maxlength="3" style="text-transform:uppercase"></label>
         <label>Matrix rain animation<select id="s-rain"><option value="1">On</option><option value="0" ${Store.pref('rain', true) ? '' : 'selected'}>Off</option></select></label></div>
         <label>Emergency fund account (used only if no account is labelled Emergency)<select id="s-ef"><option value="">All cash accounts</option>${Store.data.Banks.filter(b => !isLiab(b)).map(b => `<option ${b.name === Store.get('emergencyAcc', '') ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
-        <label>Custom categories (comma separated)<input id="s-cats" value="${esc(Store.get('customCats', []).join(', '))}" placeholder="Pets, Kids, Hobbies"></label>
+        <label>Add expense categories (comma separated; all lists live in the <b>Lists</b> sheet of the Excel file)<input id="s-cats" placeholder="Pets, Kids, Hobbies"></label>
         <button class="btn primary" id="s-save">${icon('check')}Save preferences</button></div>
       <div class="panel"><div class="panel-h"><h3>${icon('spark')}Free AI model (optional)</h3></div>
         <p class="small muted">Get a free API key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. Stored only on this device.</p>
@@ -252,7 +251,7 @@ const Views = {
         <button class="btn" id="bk-exp">${icon('download')}Export JSON backup</button>
         <label class="btn shrink" style="margin:0">${icon('upload')}Restore backup<input type="file" id="bk-imp" accept=".json" hidden></label>
         <button class="btn danger" id="wipe">${icon('trash')}Clear device data</button></div>
-        <p class="small muted">Learned category rules: ${Object.keys(Store.get('rules', {})).length}. Shortcuts: <b>N</b> new transaction, <b>/</b> search.</p></div>`;
+        <p class="small muted">Learned category rules: ${listOf('Learned rule').length}. Keyword rules: ${listOf('Keyword rule').length}. Shortcuts: <b>N</b> new transaction, <b>/</b> search.</p></div>`;
   }
 };
 
@@ -346,7 +345,8 @@ const After = {
       try { new Intl.NumberFormat('en', { style: 'currency', currency: cur }); } catch { return UI.toast('Unknown currency code'); }
       Store.set('currency', cur); fmtCache = {};
       Store.set('emergencyAcc', $('#s-ef').value);
-      Store.set('customCats', $('#s-cats').value.split(',').map(s => s.trim()).filter(Boolean));
+      for (const c of $('#s-cats').value.split(',').map(s => s.trim()).filter(Boolean)) if (!CATEGORIES.includes(c)) Store.data.Lists.push({ list: 'Expense category', value: c, detail: 'Want', type: '' });
+      $('#s-cats').value = ''; Store.commit();
       Store.setPref('rain', $('#s-rain').value === '1'); Rain.toggle(); UI.toast('Saved');
     };
     $('#s-ai').onclick = () => { Store.setPref('geminiKey', $('#s-key').value.trim()); Store.setPref('geminiModel', $('#s-model').value.trim() || 'gemini-2.5-flash'); UI.toast('AI settings saved on this device'); };
@@ -420,12 +420,12 @@ function txForm(t) {
 function bankForm(b) {
   const isNew = !b; b = b || { type: 'Savings', balance: '' };
   UI.modal(`<form id="bf"><div class="modal-h"><h3>${isNew ? 'Add account' : 'Update ' + esc(b.name)}</h3><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></div>
-    <label>Name<input name="name" required value="${esc(b.name || '')}" list="bank-list" placeholder="e.g. HDFC Savings"></label>
-    <datalist id="bank-list">${['SBI', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Kotak Mahindra', 'Indian Bank', 'Indian Overseas Bank', 'Canara Bank', 'Bank of Baroda', 'IndusInd', 'Yes Bank', 'IDFC First', 'Standard Chartered', 'Federal Bank', 'Union Bank', 'Paytm Wallet', 'Cash'].map(x => `<option value="${x}">`).join('')}</datalist>
+    <label>Name<input name="name" required value="${esc(b.name || '')}" list="bank-list" placeholder="e.g. My Bank Savings"></label>
+    <datalist id="bank-list">${BANK_NAMES.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
     <label>Purpose<select name="purpose"><option value="">Not set</option>${PURPOSES.map(p => `<option ${p === b.purpose ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
-    <label>Type<select name="type">${['Savings', 'Current', 'Salary', 'Credit Card', 'Wallet', 'Cash', 'Fixed Deposit', 'Investment', 'Loan'].map(x => `<option ${x === b.type ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+    <label>Type<select name="type">${uniqList([...ACCOUNT_TYPES, b.type].filter(Boolean)).map(x => `<option ${x === b.type ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
     <label>Current balance (for cards/loans: amount owed)<input name="balance" class="big-amt" type="number" inputmode="decimal" step="0.01" required value="${b.balance}"></label>
-    <div id="emi-fields"><div class="row"><label>Loan EMI amount<input name="emiAmt" type="number" inputmode="decimal" value="${b.emiAmt || ''}" placeholder="e.g. 35000"></label><label>EMI debit day (1-31)<input name="emiDay" type="number" min="1" max="31" value="${b.purpose === 'Loan EMI' ? b.dueDay || '' : ''}"></label></div></div>
+    <div id="emi-fields"><div class="row"><label>Loan EMI amount<input name="emiAmt" type="number" inputmode="decimal" value="${b.emiAmt || ''}" placeholder="monthly EMI"></label><label>EMI debit day (1-31)<input name="emiDay" type="number" min="1" max="31" value="${b.purpose === 'Loan EMI' ? b.dueDay || '' : ''}"></label></div></div>
     <div id="min-fields"><label>Minimum balance to maintain (optional)<input name="minBal" type="number" inputmode="decimal" value="${b.minBal || ''}" placeholder="e.g. 5000"></label></div>
     <div id="cc-fields"><div class="row"><label>Credit limit<input name="limit" type="number" inputmode="decimal" value="${b.limit || ''}"></label>
       <label>Statement day (1-31)<input name="billDay" type="number" min="1" max="31" value="${b.billDay || ''}"></label><label>Payment due day (1-31)<input name="dueDay" type="number" min="1" max="31" value="${b.dueDay || ''}"></label></div></div>
