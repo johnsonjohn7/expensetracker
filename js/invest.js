@@ -13,7 +13,7 @@ const Invest = {
   value(h) { return h.qty * this.price(h); },
   cost(h) { return h.qty * h.avgPrice; },
   totals() {
-    const t = { value: 0, cost: 0, day: 0, by: { Stock: 0, 'Mutual Fund': 0, Gold: 0 }, grams: 0, pure: 0 };
+    const t = { value: 0, cost: 0, day: 0, by: { Stock: 0, 'Mutual Fund': 0, Gold: 0, 'Insurance Plan': 0 }, grams: 0, pure: 0 };
     for (const h of Store.data.Holdings) {
       const v = this.value(h); t.value += v; t.cost += this.cost(h); t.by[h.type] = (t.by[h.type] || 0) + v;
       if (h.type === 'Gold') { t.grams += h.qty; t.pure += this.pureGrams(h); }
@@ -59,9 +59,10 @@ Views.investments = () => {
   const last = Number(localStorage.getItem('et_inv_at') || 0);
   const row = h => {
     const v = Invest.value(h), c = Invest.cost(h), p = v - c, unit = h.type === 'Gold' ? 'g' : h.type === 'Stock' ? 'sh' : 'u';
-    const meta = h.type === 'Gold' ? `${esc(h.broker || '')} · ${h.purity} · ${(+h.qty).toFixed(3)} g${h.buyDate ? ' · ' + esc(h.buyDate) : ''}`
+    const meta = h.type === 'Insurance Plan' ? `${esc(h.broker || '')} · invested ${money(c)}${h.buyDate ? ' · matures ' + esc(h.buyDate) : ''}${h.notes ? ' · ' + esc(h.notes) : ''}`
+      : h.type === 'Gold' ? `${esc(h.broker || '')} · ${h.purity} · ${(+h.qty).toFixed(3)} g${h.buyDate ? ' · ' + esc(h.buyDate) : ''}`
       : `${(+h.qty).toLocaleString()} ${unit} × ${money(Invest.price(h), 2)} · avg ${money(h.avgPrice, 2)}${h.priceAt ? '' : ' · <span class="warn">no live price</span>'}`;
-    return `<div class="tx"><div class="av">${esc(h.type === 'Gold' ? 'AU' : h.type === 'Stock' ? 'EQ' : 'MF')}</div>
+    return `<div class="tx"><div class="av">${esc({ Gold: 'AU', Stock: 'EQ', 'Mutual Fund': 'MF', 'Insurance Plan': 'IN' }[h.type])}</div>
       <div class="mid"><div class="desc">${esc(h.name || h.symbol)}</div><div class="meta">${meta}</div></div>
       <div class="amt">${money(v)}<div class="small ${p >= 0 ? 'pos' : 'bad'}">${c ? pct(p / c * 100) : ''}</div></div>
       <div class="acts"><button class="icon-btn" data-hedit="${h.id}" aria-label="Edit">${icon('edit')}</button><button class="icon-btn" data-hdel="${h.id}" aria-label="Delete">${icon('trash')}</button></div></div>`;
@@ -96,11 +97,12 @@ Views.investments = () => {
         <div class="small muted">${g.auto ? `Auto estimate (international price × USD-INR + ${g.premium}% India premium)${g.at ? ' · ' + new Date(g.at).toLocaleString() : ''}` : 'Manual rate'}</div>
         <hr style="border-color:var(--line)">${target}</div>
     </div>
-    ${section('Stock', 'Stocks', 'trend')}${section('Mutual Fund', 'Mutual funds', 'chart')}${section('Gold', 'Gold', 'piggy')}`;
+    ${section('Stock', 'Stocks', 'trend')}${section('Mutual Fund', 'Mutual funds', 'chart')}${section('Gold', 'Gold', 'piggy')}${section('Insurance Plan', 'Insurance plans', 'target')}
+    <p class="small muted">Insurance plan values are not fetched automatically. Update them from your insurer's app with the edit button.</p>`;
 };
 
 After.investments = () => {
-  const T = Invest.totals(), labels = ['Stocks', 'Mutual funds', 'Gold'], vals = [T.by.Stock || 0, T.by['Mutual Fund'] || 0, T.by.Gold || 0];
+  const T = Invest.totals(), labels = ['Stocks', 'Mutual funds', 'Gold', 'Insurance plans'], vals = [T.by.Stock || 0, T.by['Mutual Fund'] || 0, T.by.Gold || 0, T.by['Insurance Plan'] || 0];
   chart('c-alloc', { type: 'bar', data: { labels: labels.map((l, i) => `${l} ${T.value ? Math.round(vals[i] / T.value * 100) : 0}%`), datasets: [{ data: vals, backgroundColor: '#00ff41', borderRadius: 4, maxBarThickness: 26 }] },
     options: { indexAxis: 'y', scales: { x: { ticks: { callback: v => money(v) }, grid: { color: 'rgba(0,255,65,.08)' } }, y: { grid: { display: false } } } } });
   $('#add-h').onclick = () => holdingForm();
@@ -116,7 +118,7 @@ function holdingForm(h) {
   const isNew = !h; h = h ? { ...h } : { type: 'Stock', purity: '24K', broker: '' };
   const ex = /\.NS$/.test(h.symbol || '') ? 'NS' : /\.BO$/.test(h.symbol || '') ? 'BO' : h.symbol ? 'X' : 'NS';
   UI.modal(`<form id="hf"><div class="modal-h"><h3>${isNew ? 'Add' : 'Edit'} holding</h3><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></div>
-    <div class="seg" role="group" aria-label="Type">${['Stock', 'Mutual Fund', 'Gold'].map(t => `<button type="button" data-ht="${t}">${t}</button>`).join('')}</div>
+    <div class="seg" role="group" aria-label="Type">${['Stock', 'Mutual Fund', 'Gold', 'Insurance Plan'].map(t => `<button type="button" data-ht="${t}">${t}</button>`).join('')}</div>
     <div data-for="Stock"><div class="row"><label>Symbol<input name="sym" value="${esc((h.symbol || '').replace(/\.(NS|BO)$/, ''))}" placeholder="e.g. RELIANCE, TCS, INFY" style="text-transform:uppercase"></label>
       <label>Exchange<select name="ex"><option value="NS" ${ex === 'NS' ? 'selected' : ''}>NSE</option><option value="BO" ${ex === 'BO' ? 'selected' : ''}>BSE</option><option value="X" ${ex === 'X' ? 'selected' : ''}>Other / US (as typed)</option></select></label></div></div>
     <div data-for="Mutual Fund"><label>Search fund (name or AMFI code)<input id="mf-q" autocomplete="off" placeholder="e.g. parag parikh flexi direct growth"></label>
@@ -125,18 +127,23 @@ function holdingForm(h) {
     <div data-for="Gold"><div class="row"><label>Form<select name="form">${GOLD_FORMS.map(f => `<option ${f === h.broker ? 'selected' : ''}>${f}</option>`).join('')}</select></label>
       <label>Purity<select name="purity">${Object.keys(PURITY).map(p => `<option ${p === h.purity ? 'selected' : ''}>${p}</option>`).join('')}</select></label></div></div>
     <label>Name / description<input name="name" value="${esc(h.name || '')}" placeholder="optional for stocks"></label>
-    <div class="row"><label id="q-lbl">Quantity<input name="qty" type="number" inputmode="decimal" step="any" min="0" required value="${h.qty ?? ''}"></label>
+    <div class="row"><label id="q-lbl" data-for="Stock Mutual Gold">Quantity<input name="qty" type="number" inputmode="decimal" step="any" min="0" required value="${h.qty ?? ''}"></label>
       <label id="p-lbl">Average buy price<input name="avg" type="number" inputmode="decimal" step="any" min="0" value="${h.type === 'Gold' ? (h.qty * h.avgPrice || '') : (h.avgPrice ?? '')}"></label></div>
-    <div data-for="Stock Mutual Fund"><div class="row"><label>Broker / platform<input name="broker" value="${esc(h.type !== 'Gold' ? h.broker : '')}" placeholder="Zerodha, Groww…"></label>
-      <label>Current price (manual fallback)<input name="price" type="number" inputmode="decimal" step="any" value="${h.price || ''}"></label></div></div>
-    <div data-for="Gold"><div class="row"><label>Purchase date<input name="buyDate" type="date" value="${esc(h.buyDate || '')}"></label><label>Notes<input name="notes" value="${esc(h.notes || '')}"></label></div></div>
+    <div data-for="Stock Mutual Fund Insurance"><div class="row"><label id="b-lbl">Broker / platform<input name="broker" value="${esc(h.type !== 'Gold' ? h.broker : '')}" placeholder="Zerodha, Groww…"></label>
+      <label id="c-lbl">Current price (manual fallback)<input name="price" type="number" inputmode="decimal" step="any" value="${h.price || ''}"></label></div></div>
+    <div data-for="Gold Insurance"><div class="row"><label id="d-lbl">Purchase date<input name="buyDate" type="date" value="${esc(h.buyDate || '')}"></label><label>Notes<input name="notes" value="${esc(h.notes || '')}"></label></div></div>
     <button class="btn primary block" type="submit">${icon('check')}Save</button></form>`, d => {
     const f = $('#hf', d);
     const paint = () => {
       $$('[data-ht]', f).forEach(b => b.classList.toggle('on', b.dataset.ht === h.type));
       $$('[data-for]', f).forEach(el => el.classList.toggle('hidden', !el.dataset.for.split(' ').some(t => h.type.startsWith(t))));
       $('#q-lbl', f).firstChild.textContent = h.type === 'Gold' ? 'Grams' : h.type === 'Stock' ? 'Quantity (shares)' : 'Units';
-      $('#p-lbl', f).firstChild.textContent = h.type === 'Gold' ? 'Total amount paid (optional)' : h.type === 'Stock' ? 'Average buy price' : 'Average NAV (buy)';
+      const ins = h.type === 'Insurance Plan';
+      $('#p-lbl', f).firstChild.textContent = h.type === 'Gold' ? 'Total amount paid (optional)' : h.type === 'Stock' ? 'Average buy price' : ins ? 'Total invested so far' : 'Average NAV (buy)';
+      $('#b-lbl', f).firstChild.textContent = ins ? 'Insurer' : 'Broker / platform';
+      $('#c-lbl', f).firstChild.textContent = ins ? 'Current value' : 'Current price (manual fallback)';
+      $('#d-lbl', f).firstChild.textContent = ins ? 'Maturity date (optional)' : 'Purchase date';
+      if (ins) f.qty.value = 1;
     };
     // "Mutual Fund".startsWith("Mutual") - data-for uses first word
     $$('[data-for]', f).forEach(el => el.dataset.for = el.dataset.for.replace('Mutual Fund', 'Mutual'));
@@ -162,6 +169,9 @@ function holdingForm(h) {
       } else if (h.type === 'Mutual Fund') {
         if (!v.code && !v.name) return UI.toast('Search and pick a fund (or type a name)');
         Object.assign(rec, { symbol: v.code, name: v.name, avgPrice: +v.avg || 0, broker: v.broker, price: +v.price || h.price || 0, purity: '', buyDate: '' });
+      } else if (h.type === 'Insurance Plan') {
+        if (!v.name) return UI.toast('Enter the plan name');
+        Object.assign(rec, { symbol: '', name: v.name, qty: 1, avgPrice: +v.avg || 0, price: +v.price || +v.avg || 0, priceAt: new Date().toISOString(), broker: v.broker, purity: '', buyDate: v.buyDate });
       } else {
         Object.assign(rec, { symbol: '', name: v.name || `${v.form} ${v.purity}`, broker: v.form, purity: v.purity, avgPrice: (+v.avg || 0) / qty, price: 0, buyDate: v.buyDate });
       }
