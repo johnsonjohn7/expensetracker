@@ -1,0 +1,60 @@
+# Project Notes: Matrix Expense Tracker
+
+_Created: 2026-12-23_
+
+## What it is
+A personal expense-tracking website. No login: everything is saved to **`data/expenses.xlsx`** in this folder.
+A small Python server (`server.py`, standard library only) serves the site and reads and writes the Excel file.
+It works on the laptop and on a phone on the same Wi-Fi, and both save to the same file. Colours are black and Matrix green.
+
+## History
+- 2026-12-23: built with Google sign-in and Google Sheets storage. The same day, the user chose to remove Google
+  and use a local Excel file instead, because the site is for personal use only.
+
+## How to run
+- Double-click `start.command`, or run `python3 server.py`. Keep the Terminal window open.
+- Laptop: http://localhost:8080. Phone: the "Phone" address that the Terminal window shows.
+
+## Data
+- `data/expenses.xlsx` has the sheets Transactions, Banks, Budgets, Goals and Settings.
+- Rows can be added in Excel. The site picks them up when you return to the tab.
+- If the file and the site are both edited at once, the site asks which version to keep.
+- Daily backups go to `data/backups/` (30 kept).
+- The Gemini API key and the animation setting are stored only in the browser, never in the file.
+
+## Features
+- **Daily expenses:** quick add with the + button or the N key. Categories are guessed from the description and learn from your corrections. Search, filters and CSV export.
+- **Statement upload:** CSV, XLS, XLSX and PDF, including password-protected PDFs. You see a preview first, duplicates are flagged and skipped, and files never leave your device.
+- **Banks and balances:** savings and current accounts, cards, wallets, cash and loans, with a total net worth.
+- **Analysis and prediction (free, runs in your browser):**
+  - next month's spending with a likely range (a smoothing model blended with a weighted 3-month average)
+  - a month-end estimate and a forecast per category
+  - detection of repeat payments such as subscriptions
+  - alerts for unusual spends
+  - a check against the 50/30/20 rule: half on needs, 30% on wants, 20% saved
+- **Credit cards:** credit limit, statement and due days, % of limit used, due-date alerts on the dashboard, and a "Pay bill" button that records a bank-to-card transfer that isn't counted as spending again. Card bill payments in imported statements are detected automatically. Adding a transaction can update the account balance (on a card it adds to the amount owed). Spending is shown per account and card.
+- **Advice:** tips based on your own numbers, each with an estimated monthly saving.
+- **AI advisor (optional):** uses Google's free Gemini model with your own key, set in Settings. It sends only monthly totals per category.
+- **Savings:** goals with progress, an emergency-fund meter, a savings growth calculator, a 52-week savings challenge and 16 savings ideas.
+- **Extras:** budgets per category with "Suggest budgets", a no-spend streak, JSON backup and restore, offline use, and accessibility support (keyboard use, screen-reader labels, an option to turn the animation off).
+
+## Files
+| Path | Purpose |
+|---|---|
+| `server.py` | Local server: serves the site, saves `data/expenses.xlsx`, keeps backups |
+| `start.command` | Double-click launcher (Mac) |
+| `index.html` | Page layout and icons |
+| `css/style.css` | Matrix-green styling for phone and laptop |
+| `js/config.js` | Default currency and locale |
+| `js/store.js` | Data model and reading/writing the Excel file |
+| `js/analytics.js` | Forecasts, advice, credit card tracking, auto-category rules |
+| `js/parser.js` | Reading CSV, Excel and PDF statements |
+| `js/app.js` | Screens, forms, charts, upload, savings tools and the AI advisor |
+| `sw.js`, `manifest.json`, `icons/` | Offline use and installing as an app |
+| `vendor/` | Chart.js 4.4.4, SheetJS 0.20.3 and pdf.js 3.11.174 |
+| `data/` | expenses.xlsx and backups/ (your data) |
+
+## Open questions
+1. **Currency:** the default is ₹ INR. Confirm it, or change it in Settings.
+2. **Banks:** which banks are used? A sample statement with the numbers removed would help tune the PDF reading for that format.
+3. **Access from outside home Wi-Fi:** not set up. The site only works while the Mac is on and the server is running.
