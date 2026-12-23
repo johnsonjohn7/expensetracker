@@ -56,10 +56,23 @@ const FileStore = {
     if (r.status === 404) { await this.save(true); return; }
     if (!r.ok) { UI.sync('err'); return; }
     const fileMtime = Number(r.headers.get('X-Mtime') || 0);
-    if (Store.dirty) { await this.save(); return; } // unsaved app edits: save (asks if the file also changed)
+    if (Store.dirty && this.mtime) { await this.save(); return; } // unsaved app edits: save (asks if the file also changed)
+    const before = this.mtime ? null : JSON.parse(JSON.stringify(Store.data)); // first time this browser meets the file
     this.readWorkbook(await r.arrayBuffer());
-    this.setMtime(fileMtime); Store.dirty = false; Store.saveLocal();
-    UI.sync('ok');
+    this.setMtime(fileMtime); Store.dirty = false;
+    if (before && this.merge(before)) { await this.save(); return; } // keep data typed in this browser before
+    Store.saveLocal(); UI.sync('ok');
+  },
+  /** Add rows from an older local copy that the file does not have yet. Returns true if anything was added. */
+  merge(local) {
+    let added = false;
+    for (const t of Object.keys(SCHEMA)) {
+      const key = t === 'Budgets' ? 'category' : t === 'Settings' ? 'key' : 'id';
+      const have = new Set(Store.data[t].map(o => o[key]));
+      for (const o of local[t] || []) if (o[key] && !have.has(o[key])) { Store.data[t].push(o); added = true; }
+    }
+    if (added) Store.dirty = true;
+    return added;
   },
   readWorkbook(buf) {
     const wb = XLSX.read(buf, { type: 'array' });
