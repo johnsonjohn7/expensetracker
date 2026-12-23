@@ -123,7 +123,9 @@ const Analytics = {
     return this.tx().length ? n : 0;
   },
   isCard(b) { return b.type === 'Credit Card'; },
-  nextDate(day) { if (!day) return null; const d = new Date(), t = new Date(d.getFullYear(), d.getMonth(), Math.min(day, 28)); if (t < new Date(d.toDateString())) t.setMonth(t.getMonth() + 1); return isoDate(t); },
+  nextDate(day) { // next occurrence of a day-of-month; 30/31 fall back to the month's last day (e.g. 28 Feb)
+    if (!day) return null; const d = new Date(), on = (y, m) => new Date(y, m, Math.min(day, new Date(y, m + 1, 0).getDate()));
+    let t = on(d.getFullYear(), d.getMonth()); if (t < new Date(d.toDateString())) t = on(d.getFullYear(), d.getMonth() + 1); return isoDate(t); },
   cards() {
     const mk = this.curMonth();
     return Store.data.Banks.filter(this.isCard).map(b => {

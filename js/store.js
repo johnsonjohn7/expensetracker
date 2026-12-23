@@ -76,10 +76,12 @@ const FileStore = {
   },
   readWorkbook(buf) {
     const wb = XLSX.read(buf, { type: 'array' });
+    this.unknownCols = [];
     for (const t of Object.keys(SCHEMA)) {
       const ws = wb.Sheets[t]; if (!ws) { Store.data[t] = []; continue; }
       const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
       const head = (rows[0] || SCHEMA[t]).map(h => String(h).trim());
+      head.filter(h => h && !SCHEMA[t].includes(h)).forEach(h => this.unknownCols.push(`${t}.${h}`));
       Store.data[t] = rows.slice(1).filter(v => v.some(c => c !== '' && c != null)).map(v => {
         const o = {};
         head.forEach((h, j) => { const c = v[j] ?? ''; o[h] = NUM_FIELDS.has(h) ? (Number(String(c).replace(/[^\d.-]/g, '')) || 0) : String(c); });
@@ -98,7 +100,9 @@ const FileStore = {
   },
   buildWorkbook() {
     const wb = XLSX.utils.book_new();
-    for (const [t, cols] of Object.entries(SCHEMA)) {
+    for (const [t, base] of Object.entries(SCHEMA)) {
+      const extra = [...new Set(Store.data[t].flatMap(o => Object.keys(o)))].filter(k => !base.includes(k));
+      const cols = [...base, ...extra];
       const rows = (t === 'Transactions' ? [...Store.data[t]].sort((a, b) => a.date.localeCompare(b.date)) : Store.data[t]).map(o => cols.map(k => o[k] ?? ''));
       const ws = XLSX.utils.aoa_to_sheet([cols, ...rows]);
       ws['!cols'] = cols.map(c => ({ wch: c === 'description' ? 40 : c === 'value' ? 60 : 14 }));
@@ -112,6 +116,7 @@ const FileStore = {
   },
   async save(force = false) {
     if (!window.XLSX) return;
+    if (this.unknownCols?.length) { UI.toast('A newer version of the site is available - reloading…'); setTimeout(() => location.reload(), 1200); return; }
     try {
       const r = await fetch('api/data', { method: 'POST', body: this.buildWorkbook(),
         headers: { 'Content-Type': 'application/octet-stream', 'X-Base-Mtime': String(this.mtime), ...(force ? { 'X-Force': '1' } : {}) } });
