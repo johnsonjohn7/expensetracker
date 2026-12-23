@@ -180,6 +180,7 @@ const Analytics = {
       if (c.owed > 0 && c.days != null && c.days <= 7) out.push({ title: `${c.name}: pay ${M(c.owed)} by ${c.due}`, text: `Due in ${c.days} day(s). Pay the FULL amount, not the minimum. Card interest is typically 36-45% a year, plus late fees.`, save: c.owed * 0.035 });
       if (c.util > 0.3) out.push({ title: `${c.name} is ${Math.round(c.util * 100)}% of its limit`, text: `Keep usage under 30% of the limit (${M(c.limit * 0.3)}) to protect your credit score. Pay mid-cycle if needed.`, save: 0 });
     }
+    for (const b of Store.data.Banks) if (b.minBal && b.balance < b.minBal) out.push({ title: `${b.name} is below its minimum balance`, text: `Balance ${M(b.balance)} vs required ${M(b.minBal)}. Top up ${M(b.minBal - b.balance)} to avoid non-maintenance charges.`, save: 0 });
     const cardSpend = sum(this.cards().map(c => c.spent));
     if (cardSpend > cur.spend * 0.6 && cur.spend > 0) out.push({ title: `${Math.round(cardSpend / cur.spend * 100)}% of this month's spending is on credit cards`, text: 'Cards make spending feel painless. Check card totals weekly here, and set a card budget equal to what your bank can pay in full on the due date.', save: cardSpend * 0.05 });
     if (nw.debt > 0) out.push({ title: `Debt outstanding: ${M(nw.debt)}`, text: 'Pay credit cards in full every month and clear the highest-interest debt first (avalanche method).', save: 0 });
