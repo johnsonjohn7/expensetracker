@@ -5,7 +5,7 @@ const r2 = v => Math.round(v * 100) / 100;
 function salaryPlan() {
   const names = Store.data.Banks.map(b => b.name), pick = (re, d) => names.find(n => re.test(n)) || d || names[0] || '';
   return Object.assign({ account: pick(/standard chartered/i), toAcc: pick(/hdfc/i), toAmt: 15000, restAcc: pick(/^icici bank$/i),
-    motherAmt: 20000, motherAcc: pick(/hdfc/i), last: 80000, refill: 0, refillNote: '' }, Store.get('salaryPlan', {}));
+    motherAmt: 20000, motherAcc: pick(/hdfc/i), last: 80000, refill: 0, refillNote: '', salaryDay: 24 }, Store.get('salaryPlan', {}));
 }
 
 /** Move money between two of your accounts. Recorded as a pair of "Transfers" rows, which are never counted as spending or income. */
@@ -96,6 +96,8 @@ function salaryForm() {
   const base = Analytics.advice.bind(Analytics);
   Analytics.advice = function () {
     const out = base(), p = salaryPlan(), mk = monthKey(today()), tx = Store.data.Transactions.filter(t => monthKey(t.date) === mk);
+    if (p.salaryDay && new Date().getDate() >= p.salaryDay && !tx.some(t => t.category === 'Salary'))
+      out.unshift({ title: "Salary day: record this month's salary", text: `Salary is expected by the ${p.salaryDay}th in ${p.account}. Banks → Salary day sends ${money(p.toAmt + (p.refill || 0))} to ${p.toAcc} and the rest to ${p.restAcc}. Pay the credit card in full from it before its due date.`, save: 0 });
     if (p.refill > 0) out.unshift({ title: `Next salary: refill ${p.toAcc} with ${money(p.refill)}`, text: `${p.refillNote || 'Money used from this account'}. Salary day will add it to the ${p.toAcc} transfer automatically.`, save: 0 });
     if (p.motherAmt && tx.some(t => t.category === 'Salary') && !tx.some(t => /mother/i.test(t.description) && t.type === 'income'))
       out.unshift({ title: `Mother's ${money(p.motherAmt)} not recorded this month`, text: `${p.motherAcc} needs it for the land loan EMI. If it isn't coming, cover it with Banks → Transfer, or from your land loan buffer.`, save: 0 });
