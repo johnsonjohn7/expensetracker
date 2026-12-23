@@ -29,6 +29,8 @@ const Plans = {
       account: b.account || '', method: b.method || '', notes: 'Fixed bill (added automatically)', source: `bill:${b.id}:${mk}` });
     if (isOn(b.adjustBalance)) { const acc = Store.data.Banks.find(x => x.name === b.account);
       if (acc) { acc.balance = r2(acc.balance + (isLiab(acc) ? amt : -amt)); acc.updated = new Date().toISOString(); } }
+    const h = b.holding && Store.data.Holdings.find(x => x.name === b.holding || x.id === b.holding);
+    if (h) { h.price = r2((h.price || h.avgPrice || 0) + amt); h.avgPrice = r2((h.avgPrice || 0) + amt); h.paidCount = (h.paidCount || 0) + 1; h.priceAt = new Date().toISOString(); }
     const l = b.loan && Store.data.Loans.find(x => x.name === b.loan);
     if (l && l.outstanding > 0) { const interest = l.outstanding * (l.rate || 0) / 1200;
       l.outstanding = r2(Math.max(0, l.outstanding - Math.max(0, amt - interest))); l.updated = d; }
@@ -66,6 +68,20 @@ const Plans = {
     const endMk = l.endDate ? String(l.endDate).slice(0, 7) : n != null && isFinite(n) ? addMonths(cur, n) : '';
     return { P, E, n, endMk, interestLeft: n && isFinite(n) && P ? Math.max(0, n * E - P) : null, paid: l.principal > 0 ? (1 - P / l.principal) * 100 : null };
   },
+  /** Outstanding after the EMIs due up to month mk (amortised month by month). */
+  owedAt(l, mk) { let P = l.outstanding || 0; const r = (l.rate || 0) / 1200, E = this.emi(l);
+    for (let m = addMonths(monthKey(today()), 1); m <= mk && P > 0; m = addMonths(m, 1)) P = Math.max(0, P * (1 + r) - E);
+    return r2(P); },
+  /** Each chit fund vs the costliest loan: can its payout close the loan when the chit ends? */
+  preclose() {
+    const loan = [...Store.data.Loans].filter(l => l.outstanding > 0 && this.emi(l)).sort((a, b) => (b.rate || 0) - (a.rate || 0))[0];
+    if (!loan) return [];
+    return Store.data.Holdings.filter(h => h.type === 'Chit Fund' && h.chitValue && h.months && h.buyDate).map(h => {
+      const end = addMonths(String(h.buyDate).slice(0, 7), h.months - 1), owed = this.owedAt(loan, end), i = this.info(loan);
+      const left = i.n != null && isFinite(i.n) ? Math.max(0, i.n - Math.max(0, monthsBetween(monthKey(today()), end))) : 0;
+      return { h, loan, end, owed, enough: h.chitValue >= owed, spare: r2(h.chitValue - owed), saved: Math.max(0, r2(left * this.emi(loan) - owed)) };
+    });
+  },
   totalOutstanding() { return sum(Store.data.Loans.map(l => l.outstanding || 0)); },
 
   /* ---------- net worth history ---------- */
@@ -102,7 +118,7 @@ Views.plans = () => {
     const status = !live ? '<span class="muted">paused</span>' : !Plans.inRange(b, cur) && b.endMonth && cur > String(b.endMonth).slice(0, 7) ? '<span class="muted">ended</span>'
       : done ? `<span class="pos">✓ added ${fmtDay(done.date)}</span>` : `due ${fmtDay(d)}`;
     return `<div class="tx"><div class="av">${pad(b.day || 1)}</div>
-      <div class="mid"><div class="desc">${esc(b.name)}</div><div class="meta">${esc(b.category || '')}${b.account ? ' · ' + esc(b.account) : ''}${b.loan ? ' · loan: ' + esc(b.loan) : ''} · ${status}</div></div>
+      <div class="mid"><div class="desc">${esc(b.name)}</div><div class="meta">${esc(b.category || '')}${b.account ? ' · ' + esc(b.account) : ''}${b.loan ? ' · loan: ' + esc(b.loan) : ''}${b.holding ? ' · adds to: ' + esc(b.holding) : ''} · ${status}</div></div>
       <div class="amt">${money(b.amount)}</div>
       <div class="acts">${live && !done && Plans.inRange(b, cur) ? `<button class="icon-btn" data-bpost="${b.id}" aria-label="Add this month's entry now" title="Add this month's entry now">${icon('check')}</button>` : ''}
         <button class="icon-btn" data-bedit="${b.id}" aria-label="Edit">${icon('edit')}</button><button class="icon-btn" data-bdel="${b.id}" aria-label="Delete">${icon('trash')}</button></div></div>`;
@@ -112,9 +128,11 @@ Views.plans = () => {
     const meta = [l.lender && esc(l.lender), l.rate ? l.rate + '%' : '', i.E ? 'EMI ' + money(i.E) : '',
       i.n === Infinity ? '<span class="bad">EMI doesn\'t cover the interest</span>' : i.n != null ? `${i.n} month${i.n === 1 ? '' : 's'} left${ends ? ' · ends ' + ends : ''}` : '',
       i.interestLeft ? 'interest left ' + money(i.interestLeft) : ''].filter(Boolean).join(' · ');
+    const pc = Plans.preclose().find(x => x.loan.id === l.id);
+    const plan = pc ? `<div class="small ${pc.enough ? 'pos' : 'warn'}">Preclose plan: ${esc(pc.h.name)} pays ${money(pc.h.chitValue)} in ${fmtMonth(pc.end)}; about ${money(pc.owed)} left on this loan then${pc.enough ? ` → closes it, ${money(pc.spare)} spare, saves about ${money(pc.saved)} interest` : ` → short by ${money(-pc.spare)}`}.</div>` : '';
     const need = !l.outstanding && !l.endDate ? '<div class="small warn">Add the outstanding amount and interest rate (or the end date) to see when it finishes.</div>' : '';
     return `<div class="tx" style="flex-wrap:wrap"><div class="av">LN</div>
-      <div class="mid"><div class="desc">${esc(l.name)}</div><div class="meta">${meta || 'details not added yet'}</div>${need}</div>
+      <div class="mid"><div class="desc">${esc(l.name)}</div><div class="meta">${meta || 'details not added yet'}</div>${plan}${need}</div>
       <div class="amt">${l.outstanding ? money(l.outstanding) : '—'}<div class="small muted">outstanding</div></div>
       <div class="acts"><button class="icon-btn" data-ledit="${l.id}" aria-label="Edit">${icon('edit')}</button><button class="icon-btn" data-ldel="${l.id}" aria-label="Delete">${icon('trash')}</button></div>
       ${i.paid != null ? `<div style="flex-basis:100%">${bar(i.paid)}<div class="small muted">${i.paid.toFixed(0)}% of ${money(l.principal)} repaid</div></div>` : ''}</div>`;
@@ -159,6 +177,7 @@ function billForm(b) {
       <label>Paid from<select name="account">${opts(Store.data.Banks.map(x => x.name), b.account, 'Not set')}</select></label></div>
     <div class="row"><label>Payment method<select name="method">${opts(uniqList([...PAY_METHODS, b.method].filter(Boolean)), b.method)}</select></label>
       <label>Loan (optional)<select name="loan">${opts(Store.data.Loans.map(l => l.name), b.loan, 'None')}</select></label></div>
+    ${Store.data.Holdings.some(h => h.type === 'Chit Fund') ? `<label>Chit fund (optional: each payment adds to it)<select name="holding">${opts(Store.data.Holdings.filter(h => h.type === 'Chit Fund').map(h => h.name), b.holding, 'None')}</select></label>` : ''}
     <div class="row"><label>First month<input name="startMonth" type="month" value="${esc(String(b.startMonth || '').slice(0, 7))}"></label>
       <label>Last month (optional)<input name="endMonth" type="month" value="${esc(String(b.endMonth || '').slice(0, 7))}"></label></div>
     <label class="row" style="flex-wrap:nowrap"><input type="checkbox" name="adjustBalance" ${isOn(b.adjustBalance) ? 'checked' : ''} style="flex:0 0 auto"><span>Also take it off the account balance when it's added</span></label>
@@ -170,7 +189,7 @@ function billForm(b) {
       // a new bill whose day has already passed this month starts next month, so nothing is added twice
       const start = v.startMonth || (Plans.dateIn({ day }, cur) < today() ? addMonths(cur, 1) : cur);
       const rec = { id: b.id || uid(), name: v.name.trim(), amount: +v.amount || 0, day, account: v.account, category: v.category, method: v.method,
-        startMonth: start, endMonth: v.endMonth || '', loan: v.loan, active: v.active ? 'yes' : 'no', adjustBalance: v.adjustBalance ? 'yes' : 'no', notes: v.notes };
+        startMonth: start, endMonth: v.endMonth || '', loan: v.loan, holding: v.holding || '', active: v.active ? 'yes' : 'no', adjustBalance: v.adjustBalance ? 'yes' : 'no', notes: v.notes };
       if (isNew) Store.data.Bills.push(rec); else Object.assign(Store.data.Bills.find(x => x.id === b.id), rec);
       Store.commit(); UI.close(); render(); UI.toast(`Saved. First entry: ${fmtDay(Plans.dateIn(rec, start))}`); };
   });
@@ -239,6 +258,8 @@ function loanForm(l) {
     const out = base(), cur = monthKey(today()), p = typeof salaryPlan === 'function' ? salaryPlan() : {}, income = (p.last || 0) + (p.extraAmt || 0);
     for (const l of Store.data.Loans) { const i = Plans.info(l);
       if (i.n != null && isFinite(i.n) && i.n > 0 && i.n <= 12 && i.E) out.push({ title: `${l.name} ends ${fmtMonth(i.endMk)}`, text: `That frees ${money(i.E)} a month. Plan now where it goes: extra on another loan, the emergency fund, or your gold target.`, save: 0 }); }
+    for (const p of Plans.preclose()) if (p.enough) out.unshift({ title: `${p.h.name} can close ${p.loan.name} in ${fmtMonth(p.end)}`,
+      text: `The chit pays ${money(p.h.chitValue)}; about ${money(p.owed)} will be left on ${p.loan.name} (${p.loan.rate}%) then. Closing it saves about ${money(p.saved)} interest and frees ${money(Plans.emi(p.loan))} a month. Ask the lender for the preclosure charge first (often 2-5% on vehicle loans).`, save: 0 });
     const total = Plans.monthlyTotal(b => b.category !== 'Investments');
     if (income && total / income > 0.5) out.push({ title: `Fixed bills take ${Math.round(total / income * 100)}% of income`, text: `${money(total)} a month goes before any day-to-day spending. Prepaying the costliest loan, or cutting one subscription or plan, gives the most room.`, save: 0 });
     return out;

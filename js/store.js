@@ -4,15 +4,15 @@ const SCHEMA = {
   Banks: ['id', 'name', 'type', 'balance', 'updated', 'limit', 'billDay', 'dueDay', 'minBal', 'purpose', 'emiAmt'],
   Budgets: ['category', 'limit'],
   Goals: ['id', 'name', 'target', 'saved', 'deadline', 'account'],
-  Holdings: ['id', 'type', 'name', 'symbol', 'qty', 'avgPrice', 'price', 'priceAt', 'broker', 'purity', 'buyDate', 'notes'],
+  Holdings: ['id', 'type', 'name', 'symbol', 'qty', 'avgPrice', 'price', 'priceAt', 'broker', 'purity', 'buyDate', 'notes', 'chitValue', 'months', 'paidCount'],
   Settings: ['key', 'value'],
   Lists: ['list', 'value', 'detail', 'type'], // categories, keyword rules, bank names, purposes, gold purities...
-  Bills: ['id', 'name', 'amount', 'day', 'account', 'category', 'method', 'startMonth', 'endMonth', 'loan', 'active', 'adjustBalance', 'notes'],
+  Bills: ['id', 'name', 'amount', 'day', 'account', 'category', 'method', 'startMonth', 'endMonth', 'loan', 'holding', 'active', 'adjustBalance', 'notes'],
   Loans: ['id', 'name', 'lender', 'principal', 'outstanding', 'rate', 'emi', 'startDate', 'endDate', 'account', 'notes', 'updated'],
   NetWorth: ['month', 'cash', 'investments', 'cardDebt', 'loans', 'netWorth', 'updated']
 };
 const NUM_FIELDS = new Set(['amount', 'balance', 'limit', 'target', 'saved', 'billDay', 'dueDay', 'minBal', 'emiAmt', 'qty', 'avgPrice', 'price',
-  'day', 'principal', 'outstanding', 'rate', 'emi', 'cash', 'investments', 'cardDebt', 'loans', 'netWorth']);
+  'day', 'principal', 'outstanding', 'rate', 'emi', 'cash', 'investments', 'cardDebt', 'loans', 'netWorth', 'chitValue', 'months', 'paidCount']);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 const Store = {
