@@ -3,7 +3,7 @@ const SCHEMA = {
   Transactions: ['id', 'date', 'description', 'category', 'amount', 'type', 'account', 'method', 'notes', 'source'],
   Banks: ['id', 'name', 'type', 'balance', 'updated', 'limit', 'billDay', 'dueDay', 'minBal'],
   Budgets: ['category', 'limit'],
-  Goals: ['id', 'name', 'target', 'saved', 'deadline'],
+  Goals: ['id', 'name', 'target', 'saved', 'deadline', 'account'],
   Holdings: ['id', 'type', 'name', 'symbol', 'qty', 'avgPrice', 'price', 'priceAt', 'broker', 'purity', 'buyDate', 'notes'],
   Settings: ['key', 'value']
 };

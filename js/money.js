@@ -1,0 +1,100 @@
+/* Money movement between your own accounts: Transfer, Salary day (monthly split), goals linked to an account. */
+const goalSaved = g => { const b = g.account && Store.data.Banks.find(x => x.name === g.account); return b ? b.balance : g.saved; };
+const r2 = v => Math.round(v * 100) / 100;
+
+function salaryPlan() {
+  const names = Store.data.Banks.map(b => b.name), pick = (re, d) => names.find(n => re.test(n)) || d || names[0] || '';
+  return Object.assign({ account: pick(/standard chartered/i), toAcc: pick(/hdfc/i), toAmt: 15000, restAcc: pick(/^icici bank$/i),
+    motherAmt: 20000, motherAcc: pick(/hdfc/i), last: 80000 }, Store.get('salaryPlan', {}));
+}
+
+/** Move money between two of your accounts. Recorded as a pair of "Transfers" rows, which are never counted as spending or income. */
+function moveMoney(fromName, toName, amt, date, note = '') {
+  const now = new Date().toISOString();
+  const adj = (name, delta) => { const b = Store.data.Banks.find(x => x.name === name); if (!b) return;
+    b.balance = r2(b.balance + (isLiab(b) ? -delta : delta)); b.updated = now; };
+  adj(fromName, -amt); adj(toName, amt);
+  const base = { date, category: 'Transfers', amount: r2(amt), method: 'Net Banking', notes: note, source: 'transfer' };
+  Store.data.Transactions.push({ id: uid(), ...base, description: `Transfer to ${toName}`, type: 'expense', account: fromName },
+                               { id: uid(), ...base, description: `Transfer from ${fromName}`, type: 'income', account: toName });
+}
+function addIncome(desc, cat, amt, acc, date, notes) {
+  const b = Store.data.Banks.find(x => x.name === acc); if (b) { b.balance = r2(b.balance + amt); b.updated = new Date().toISOString(); }
+  Store.data.Transactions.push({ id: uid(), date, description: desc, category: cat, amount: r2(amt), type: 'income', account: acc, method: 'Net Banking', notes, source: 'salary-day' });
+}
+const accOpts = sel => Store.data.Banks.map(b => `<option ${b.name === sel ? 'selected' : ''}>${esc(b.name)}</option>`).join('');
+function lowWarn(name) { const b = Store.data.Banks.find(x => x.name === name); if (!b || isLiab(b)) return '';
+  return b.balance < 0 ? `${b.name} is now negative (${money(b.balance)})` : b.minBal && b.balance < b.minBal ? `${b.name} is below its ${money(b.minBal)} minimum` : ''; }
+
+function transferForm(pre = {}) {
+  if (Store.data.Banks.length < 2) return UI.toast('Add at least two accounts first');
+  const def = salaryPlan();
+  UI.modal(`<form id="tf"><div class="modal-h"><h3>Transfer between accounts</h3><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></div>
+    <p class="small muted">Moves money between your own accounts and updates both balances. Not counted as spending or income.</p>
+    <div class="row"><label>From<select name="from">${accOpts(pre.from || def.restAcc)}</select></label><label>To<select name="to">${accOpts(pre.to || def.toAcc)}</select></label></div>
+    <div class="row"><label>Amount<input name="amount" class="big-amt" type="number" inputmode="decimal" step="0.01" min="0" required value="${pre.amount || ''}"></label><label>Date<input name="date" type="date" required value="${today()}"></label></div>
+    <label>Note (optional)<input name="note" value="${esc(pre.note || '')}" placeholder="e.g. savings sweep"></label>
+    <button class="btn primary block">${icon('check')}Transfer</button></form>`, d => {
+    const f = $('#tf', d); setTimeout(() => f.amount.focus(), 50);
+    f.onsubmit = e => { e.preventDefault(); const amt = parseFloat(f.amount.value);
+      if (!(amt > 0)) return UI.toast('Enter an amount'); if (f.from.value === f.to.value) return UI.toast('Pick two different accounts');
+      moveMoney(f.from.value, f.to.value, amt, f.date.value, f.note.value);
+      Store.commit(); UI.close(); render();
+      const w = lowWarn(f.from.value); UI.toast(w ? '⚠ ' + w : `Moved ${money(amt)} to ${f.to.value} ✓`); };
+  });
+}
+
+function salaryForm() {
+  const p = salaryPlan(), mk = monthKey(today());
+  UI.modal(`<form id="sf"><div class="modal-h"><h3>Salary day</h3><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></div>
+    <div class="row"><label>Salary received<input name="salary" class="big-amt" type="number" inputmode="decimal" required value="${p.last || ''}"></label><label>Date<input name="date" type="date" required value="${today()}"></label></div>
+    <label>Salary comes into<select name="account">${accOpts(p.account)}</select></label>
+    <div class="row"><label>Send to<select name="toAcc">${accOpts(p.toAcc)}</select></label><label>Amount<input name="toAmt" type="number" inputmode="decimal" value="${p.toAmt}"></label></div>
+    <label>Send the rest to<select name="restAcc">${accOpts(p.restAcc)}</select></label>
+    <div class="panel" style="margin:6px 0 10px;padding:12px">
+      <label class="row" style="flex-wrap:nowrap;margin:0"><input type="checkbox" name="mother" checked style="flex:0 0 auto"><span>Mother's contribution received</span></label>
+      <div class="row" id="m-row"><label>Amount<input name="motherAmt" type="number" inputmode="decimal" value="${p.motherAmt}"></label><label>Into<select name="motherAcc">${accOpts(p.motherAcc)}</select></label></div>
+      <label class="row hidden" id="cover-row" style="flex-wrap:nowrap;margin:0"><input type="checkbox" name="cover" checked style="flex:0 0 auto"><span id="cover-txt"></span></label>
+    </div>
+    <div id="sf-sum" class="small mono"></div>
+    <label class="row" style="flex-wrap:nowrap"><input type="checkbox" name="save" checked style="flex:0 0 auto"><span>Remember these amounts and accounts as my monthly plan</span></label>
+    <button class="btn primary block">${icon('check')}Record salary &amp; split</button></form>`, d => {
+    const f = $('#sf', d);
+    const calc = () => {
+      const sal = +f.salary.value || 0, m = f.mother.checked, mAmt = +f.motherAmt.value || 0, cover = !m && f.cover.checked;
+      const extra = cover ? mAmt : 0, toAmt = (+f.toAmt.value || 0) + extra, rest = sal - toAmt;
+      $('#m-row', f).classList.toggle('hidden', !m); $('#cover-row', f).classList.toggle('hidden', m);
+      $('#cover-txt', f).textContent = `Cover the missing ${money(mAmt)} from my salary (send it to ${f.toAcc.value} too)`;
+      $('#sf-sum', f).innerHTML = `+ ${money(sal)} into ${esc(f.account.value)}<br>→ ${money(toAmt)} to ${esc(f.toAcc.value)}${extra ? ' (incl. mother\'s share)' : ''}<br>→ ${money(Math.max(0, rest))} to ${esc(f.restAcc.value)}`
+        + (m ? `<br>+ ${money(mAmt)} from mother into ${esc(f.motherAcc.value)}` : `<br><span class="warn">⚠ ${cover ? `Covering mother's share leaves ${money(Math.max(0, rest))} for spending this month` : `${esc(f.toAcc.value)} will be ${money(mAmt)} short for the land loan EMI`}</span>`)
+        + (rest < 0 ? '<br><span class="bad">Salary is less than the amounts to send</span>' : '');
+      return { sal, m, mAmt, toAmt, rest };
+    };
+    $$('input,select', f).forEach(el => el.addEventListener('input', calc)); calc();
+    f.onsubmit = e => {
+      e.preventDefault(); const c = calc(), date = f.date.value;
+      if (!(c.sal > 0)) return UI.toast('Enter the salary amount');
+      if (c.rest < 0) return UI.toast('Salary is less than the amounts to send');
+      if (Store.data.Transactions.some(t => t.category === 'Salary' && monthKey(t.date) === monthKey(date)) &&
+          !confirm(`A salary is already recorded for ${fmtMonth(monthKey(date))}. Record another one?`)) return;
+      addIncome('Salary', 'Salary', c.sal, f.account.value, date, 'Recorded with Salary day');
+      if (c.m && c.mAmt > 0) addIncome("Mother's contribution (land loan)", 'Other Income', c.mAmt, f.motherAcc.value, date, 'Monthly support towards land loan');
+      if (c.toAmt > 0) moveMoney(f.account.value, f.toAcc.value, c.toAmt, date, c.m ? 'Monthly split' : "Monthly split (incl. mother's share)");
+      if (c.rest > 0) moveMoney(f.account.value, f.restAcc.value, c.rest, date, 'Monthly split - rest of salary');
+      if (f.save.checked) Store.set('salaryPlan', { account: f.account.value, toAcc: f.toAcc.value, toAmt: +f.toAmt.value || 0, restAcc: f.restAcc.value, motherAmt: c.mAmt, motherAcc: f.motherAcc.value, last: c.sal });
+      Store.commit(); UI.close(); render();
+      UI.toast(c.m ? 'Salary recorded and split ✓' : "Salary recorded. Mother's share marked as not received");
+    };
+  });
+}
+
+/* advice: remind when mother's share is missing this month */
+(() => {
+  const base = Analytics.advice.bind(Analytics);
+  Analytics.advice = function () {
+    const out = base(), p = salaryPlan(), mk = monthKey(today()), tx = Store.data.Transactions.filter(t => monthKey(t.date) === mk);
+    if (p.motherAmt && tx.some(t => t.category === 'Salary') && !tx.some(t => /mother/i.test(t.description) && t.type === 'income'))
+      out.unshift({ title: `Mother's ${money(p.motherAmt)} not recorded this month`, text: `${p.motherAcc} needs it for the land loan EMI. If it isn't coming, cover it with Banks → Transfer, or from your land loan buffer.`, save: 0 });
+    return out;
+  };
+})();

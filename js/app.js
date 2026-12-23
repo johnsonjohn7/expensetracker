@@ -152,7 +152,7 @@ const Views = {
   banks() {
     const nw = Analytics.netWorth(), banks = Store.data.Banks;
     return `<div class="tiles">${tile('Assets', money(nw.assets), '', 'wallet')}${tile('Liabilities', money(nw.debt), 'cards & loans', 'alert')}${tile('Net worth', money(nw.net), nw.invest ? `incl. ${money(nw.invest)} investments` : '', 'bank')}</div>
-      <div class="panel"><div class="panel-h"><h3>${icon('bank')}Accounts</h3><button class="btn primary sm" id="add-bank">${icon('plus')}Add account</button></div>
+      <div class="panel"><div class="panel-h"><h3>${icon('bank')}Accounts</h3><div class="row shrink"><button class="btn sm" id="salary-day">${icon('wallet')}Salary day</button><button class="btn sm" id="transfer">${icon('repeat')}Transfer</button><button class="btn primary sm" id="add-bank">${icon('plus')}Add account</button></div></div>
       ${banks.length ? banks.map(b => {
         const age = b.updated ? Math.floor((Date.now() - new Date(b.updated)) / 864e5) : null;
         const c = b.type === 'Credit Card' ? Analytics.cards().find(x => x.id === b.id) : null;
@@ -217,9 +217,9 @@ const Views = {
       ${tile('52-week challenge', `Week ${week}`, `save ${money(week * 10)} this week (×10 units)`, 'check')}</div>
       <div class="panel"><div class="panel-h"><h3>${icon('piggy')}Emergency fund</h3></div>${bar(cover / 6 * 100, cover < 3 ? 'warnb' : '')}<p class="small muted">${cover >= 6 ? 'Fully funded - great!' : `Add ${money(Math.max(0, avg * 6 - nw.assets))} to reach 6 months of expenses.`}</p></div>
       <div class="panel"><div class="panel-h"><h3>${icon('target')}Goals</h3><button class="btn primary sm" id="add-goal">${icon('plus')}New goal</button></div>
-        ${Store.data.Goals.map(g => { const pct = g.target ? g.saved / g.target * 100 : 0, left = g.target - g.saved;
+        ${Store.data.Goals.map(g => { const saved = goalSaved(g), pct = g.target ? saved / g.target * 100 : 0, left = g.target - saved;
           const months = g.deadline ? Math.max(1, Math.round((new Date(g.deadline) - Date.now()) / (30.4 * 864e5))) : null;
-          return `<div style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="row"><b style="color:var(--g1)">${esc(g.name)}</b><span class="shrink mono">${money(g.saved)} / ${money(g.target)}</span>
+          return `<div style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="row"><b style="color:var(--g1)">${esc(g.name)}</b><span class="shrink mono">${money(saved)} / ${money(g.target)}${g.account ? ` <span class="badge">${esc(g.account)}</span>` : ''}</span>
             <span class="shrink"><button class="btn sm" data-gadd="${g.id}">+ Add</button><button class="icon-btn" data-gedit="${g.id}" aria-label="Edit goal">${icon('edit')}</button><button class="icon-btn" data-gdel="${g.id}" aria-label="Delete goal">${icon('trash')}</button></span></div>
             ${bar(pct)}<div class="small muted">${pct >= 100 ? '🎉 Achieved!' : months ? `Save ${money(left / months)}/month to hit it by ${g.deadline}` : `${money(left)} to go`}</div></div>`; }).join('') || '<div class="empty">Create a goal - a trip, gadget, down-payment or emergency fund.</div>'}</div>
       <div class="panel"><div class="panel-h"><h3>${icon('trend')}Savings growth calculator</h3></div>
@@ -298,6 +298,7 @@ const After = {
   },
   banks() {
     $('#add-bank').onclick = () => bankForm();
+    $('#salary-day').onclick = salaryForm; $('#transfer').onclick = () => transferForm();
     $$('[data-pay]').forEach(b => b.onclick = () => payCardForm(Store.data.Banks.find(x => x.id === b.dataset.pay)));
     $$('[data-bedit]').forEach(b => b.onclick = () => bankForm(Store.data.Banks.find(x => x.id === b.dataset.bedit)));
     $$('[data-bdel]').forEach(b => b.onclick = () => { if (confirm('Delete this account?')) { Store.data.Banks = Store.data.Banks.filter(x => x.id !== b.dataset.bdel); Store.commit('Banks'); render(); } });
@@ -330,7 +331,7 @@ const After = {
     $('#add-goal').onclick = () => goalForm();
     $$('[data-gedit]').forEach(b => b.onclick = () => goalForm(Store.data.Goals.find(g => g.id === b.dataset.gedit)));
     $$('[data-gdel]').forEach(b => b.onclick = () => { if (confirm('Delete goal?')) { Store.data.Goals = Store.data.Goals.filter(g => g.id !== b.dataset.gdel); Store.commit('Goals'); render(); } });
-    $$('[data-gadd]').forEach(b => b.onclick = () => { const g = Store.data.Goals.find(x => x.id === b.dataset.gadd), v = parseFloat(prompt(`Add how much to "${g.name}"?`)); if (v) { g.saved += v; Store.commit('Goals'); render(); UI.toast('Nice! Goal updated'); } });
+    $$('[data-gadd]').forEach(b => b.onclick = () => { const g = Store.data.Goals.find(x => x.id === b.dataset.gadd); if (g.account) return transferForm({ to: g.account, note: g.name }); const v = parseFloat(prompt(`Add how much to "${g.name}"?`)); if (v) { g.saved += v; Store.commit('Goals'); render(); UI.toast('Nice! Goal updated'); } });
   },
   settings() {
     $('#s-save').onclick = () => {
@@ -423,10 +424,11 @@ function goalForm(g) {
     <label>Goal name<input name="name" required value="${esc(g.name || '')}" placeholder="e.g. Goa trip"></label>
     <div class="row"><label>Target amount<input name="target" type="number" inputmode="decimal" required value="${g.target || ''}"></label><label>Saved so far<input name="saved" type="number" inputmode="decimal" value="${g.saved || 0}"></label></div>
     <label>Target date (optional)<input name="deadline" type="date" value="${g.deadline || ''}"></label>
+    <label>Linked account (optional, progress = that account's balance)<select name="account"><option value="">None - add amounts manually</option>${Store.data.Banks.filter(b => !isLiab(b)).map(b => `<option ${b.name === g.account ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
     <button class="btn primary block">${icon('check')}Save</button></form>`, d => {
     const f = $('#gf', d);
     f.onsubmit = e => { e.preventDefault(); const v = Object.fromEntries(new FormData(f));
-      const rec = { id: g.id || uid(), name: v.name, target: +v.target || 0, saved: +v.saved || 0, deadline: v.deadline };
+      const rec = { id: g.id || uid(), name: v.name, target: +v.target || 0, saved: +v.saved || 0, deadline: v.deadline, account: v.account };
       if (isNew) Store.data.Goals.push(rec); else Object.assign(Store.data.Goals.find(x => x.id === g.id), rec);
       Store.commit('Goals'); UI.close(); render(); };
   });
