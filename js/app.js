@@ -65,6 +65,8 @@ function markNegatives(root) {
   for (const n of hits) { const t = document.createElement('span'); rx.lastIndex = 0;
     t.innerHTML = esc(n.nodeValue).replace(rx, (m, before, sign, num) => `${before}<span class="minus">${sign}${num}</span>`); n.replaceWith(...t.childNodes); }
 }
+/** When a transaction was added: its id starts with the creation time (base 36). */
+const addedAt = t => parseInt(String(t.id || '').slice(0, 8), 36) || 0;
 function render() {
   const v = VIEWS.find(x => x[0] === route()) || VIEWS[0];
   $('#view-title').textContent = v[1];
@@ -141,7 +143,7 @@ const Views = {
     const months = [...new Set(Store.data.Transactions.map(t => monthKey(t.date)))].sort().reverse();
     if (q.get('cat')) { F.cat = q.get('cat'); F.month = ''; history.replaceState(null, '', '#/transactions'); }
     const list = Store.data.Transactions.filter(t => (!F.month || monthKey(t.date) === F.month) && (!F.cat || t.category === F.cat) && (!F.type || t.type === F.type)
-      && (!F.q || (t.description + ' ' + t.notes + ' ' + t.category).toLowerCase().includes(F.q.toLowerCase()))).sort((a, b) => b.date.localeCompare(a.date));
+      && (!F.q || (t.description + ' ' + t.notes + ' ' + t.category).toLowerCase().includes(F.q.toLowerCase()))).sort(F.sort === 'date' ? (a, b) => b.date.localeCompare(a.date) || addedAt(b) - addedAt(a) : (a, b) => addedAt(b) - addedAt(a) || b.date.localeCompare(a.date));
     const out = sum(list.filter(t => t.type === 'expense').map(t => t.amount)), inc = sum(list.filter(t => t.type === 'income').map(t => t.amount));
     let html = '', last = '';
     for (const t of list.slice(0, 500)) { if (t.date !== last) { html += `<div class="tx-group">${fmtDay(t.date)}</div>`; last = t.date; } html += txRow(t); }
@@ -150,6 +152,7 @@ const Views = {
         <label>Month<select id="f-month"><option value="">All</option>${months.map(m => `<option ${m === F.month ? 'selected' : ''} value="${m}">${fmtMonth(m)}</option>`).join('')}</select></label>
         <label>Category<select id="f-cat"><option value="">All</option>${[...allCats(), ...INCOME_CATEGORIES].filter((v, i, a) => a.indexOf(v) === i).map(c => `<option ${c === F.cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
         <label>Type<select id="f-type"><option value="">All</option><option value="expense" ${F.type === 'expense' ? 'selected' : ''}>Expense</option><option value="income" ${F.type === 'income' ? 'selected' : ''}>Income</option></select></label>
+        <label>Sort<select id="f-sort"><option value="added">Recently added</option><option value="date" ${F.sort === 'date' ? 'selected' : ''}>By date</option></select></label>
       </div>
       <div class="row small muted"><span>${list.length} items · Out ${money(out, 2)} · In ${money(inc, 2)}</span><button class="btn sm" id="btn-csv">${icon('download')}Export CSV</button></div></div>
       <div class="panel">${html || '<div class="empty">No matching transactions.</div>'}${list.length > 500 ? '<div class="empty small">Showing first 500 - narrow with filters.</div>' : ''}</div>`;
@@ -304,7 +307,7 @@ const After = {
   transactions() {
     const F = window._txf;
     $('#f-q').oninput = e => { F.q = e.target.value; clearTimeout(F.t); F.t = setTimeout(() => { render(); const i = $('#f-q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 300); };
-    ['month', 'cat', 'type'].forEach(k => $('#f-' + k).onchange = e => { F[k] = e.target.value; render(); });
+    ['month', 'cat', 'type', 'sort'].forEach(k => $('#f-' + k).onchange = e => { F[k] = e.target.value; render(); });
     $('#btn-csv').onclick = () => download('transactions.csv', toCSV(Store.data.Transactions, SCHEMA.Transactions), 'text/csv');
     bindTxActions();
   },
