@@ -400,7 +400,7 @@ function txForm(t) {
       $('#cat-chips', f).innerHTML = cats().map(c => `<button type="button" class="chip ${c === t.category ? 'on' : ''}" data-c="${esc(c)}" aria-pressed="${c === t.category}">${esc(c)}</button>`).join('');
       $$('[data-c]', f).forEach(b => b.onclick = () => { t.category = b.dataset.c; manualCat = true; paint(); });
     };
-    $$('[data-type]', f).forEach(b => b.onclick = () => { t.type = b.dataset.type; paint(); });
+    $$('[data-type]', f).forEach(b => b.onclick = () => { t.type = b.dataset.type; paint(); accWarn(); });
     f.description.oninput = () => { if (!manualCat && f.description.value.length > 2) { t.category = categorize(f.description.value, t.type); paint(); } };
     const accWarn = () => {
       const b = Store.data.Banks.find(x => x.name === f.account.value), el = $('#acc-warn', f);

@@ -88,7 +88,10 @@ main:focus{outline:none}
 .icon-btn{background:none;border:1px solid transparent;color:var(--g2);border-radius:8px;width:40px;height:40px;display:inline-grid;place-items:center;cursor:pointer}
 .icon-btn:hover{border-color:var(--line2);color:var(--g1)}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.row > *{flex:1 1 140px}
+.row > *{flex:1 1 140px;min-width:0}
+/* iPhone Safari: date fields have a built-in minimum width and centred text, which made them overflow */
+input[type=date],input[type=month]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;display:block;text-align:left}
+input::-webkit-date-and-time-value{text-align:left}
 .row > .btn,.row > .shrink{flex:0 0 auto}
 label{display:block;font-size:.8rem;color:var(--muted);font-family:var(--mono);margin-bottom:10px}
 input,select,textarea{width:100%;min-height:44px;margin-top:4px;padding:10px 12px;border-radius:10px;border:1px solid var(--line2);background:#010702;color:var(--text);font:1rem var(--sans)}
