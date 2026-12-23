@@ -4,9 +4,10 @@ const SCHEMA = {
   Banks: ['id', 'name', 'type', 'balance', 'updated', 'limit', 'billDay', 'dueDay'],
   Budgets: ['category', 'limit'],
   Goals: ['id', 'name', 'target', 'saved', 'deadline'],
+  Holdings: ['id', 'type', 'name', 'symbol', 'qty', 'avgPrice', 'price', 'priceAt', 'broker', 'purity', 'buyDate', 'notes'],
   Settings: ['key', 'value']
 };
-const NUM_FIELDS = new Set(['amount', 'balance', 'limit', 'target', 'saved', 'billDay', 'dueDay']);
+const NUM_FIELDS = new Set(['amount', 'balance', 'limit', 'target', 'saved', 'billDay', 'dueDay', 'qty', 'avgPrice', 'price']);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 const Store = {

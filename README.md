@@ -27,6 +27,7 @@ No login and no cloud. Works on a laptop and on a phone on the same Wi-Fi.
 - Insights: forecasts (Holt smoothing plus weighted average), category forecasts, recurring payment detection,
   unusual-spend alerts, 50/30/20 check, personalised advice to cut expenses
 - Optional AI advisor using Google's **free** Gemini API key (only totals are sent, never descriptions)
+- Investments & gold: stocks (Yahoo Finance prices, unofficial, ~15 min delay), mutual funds (official AMFI NAV, daily), gold in grams by purity (estimated rate or your own), profit/loss, allocation, gram/value targets, included in net worth
 - Credit cards: limit, % of limit used, due-date alerts, and a "Pay bill" button that isn't counted as spending twice
 - Savings: goals, emergency-fund meter, savings growth calculator, 52-week challenge, savings ideas
 - CSV export, JSON backup/restore, works offline, accessible (keyboard, screen-reader labels, reduced motion)

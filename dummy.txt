@@ -51,7 +51,9 @@ Only do this on a home network you trust: there's no password.
 4. Import        -> upload a bank or card statement (CSV / XLS / XLSX / PDF) to add many transactions at once.
 5. Budgets       -> "Suggest budgets" sets monthly limits from your history.
 6. Insights      -> forecasts, advice to cut expenses, and recurring payments.
-7. Savings       -> goals, emergency fund, savings growth calculator and savings ideas.
+7. Investments   -> add stocks (e.g. RELIANCE on NSE), mutual funds (search by name) and gold (grams + purity).
+                    Prices update automatically when online. Set a gold target in grams or value.
+8. Savings       -> goals, emergency fund, savings growth calculator and savings ideas.
 
 Optional: free AI advice
 ------------------------

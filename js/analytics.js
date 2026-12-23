@@ -139,7 +139,8 @@ const Analytics = {
   netWorth() {
     let assets = 0, debt = 0;
     for (const b of Store.data.Banks) ['Credit Card', 'Loan'].includes(b.type) ? (debt += Math.abs(b.balance)) : (assets += b.balance);
-    return { assets, debt, net: assets - debt };
+    const invest = typeof Invest !== 'undefined' ? Invest.totals().value : 0;
+    return { assets, debt, invest, net: assets + invest - debt };
   },
   avgMonthlySpend() { const c = this.completeMonths(6); return c.length ? mean(c.map(m => m.spend)) : this.monthEndProjection().projected; },
 

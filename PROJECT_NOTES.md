@@ -8,6 +8,7 @@ A small Python server (`server.py`, standard library only) serves the site and r
 It works on the laptop and on a phone on the same Wi-Fi, and both save to the same file. Colours are black and Matrix green.
 
 ## History
+- Investments & gold added on 2026-12-23 (manual entry; no broker import yet).
 - 2026-12-23: built with Google sign-in and Google Sheets storage. The same day, the user chose to remove Google
   and use a local Excel file instead, because the site is for personal use only.
 
@@ -33,6 +34,12 @@ It works on the laptop and on a phone on the same Wi-Fi, and both save to the sa
   - alerts for unusual spends
   - a check against the 50/30/20 rule: half on needs, 30% on wants, 20% saved
 - **Credit cards:** credit limit, statement and due days, % of limit used, due-date alerts on the dashboard, and a "Pay bill" button that records a bank-to-card transfer that isn't counted as spending again. Card bill payments in imported statements are detected automatically. Adding a transaction can update the account balance (on a card it adds to the amount owed). Spending is shown per account and card.
+- **Investments & gold:** a Holdings sheet in the Excel file.
+  - Stocks: Yahoo prices (unofficial, ~15 min delay). Mutual funds: official AMFI NAV, searchable by name.
+  - Gold: grams by purity (24K/22K/18K) and form. The rate is estimated from the international price × USD-INR + a premium (default 9%), or you enter your own.
+  - Gold targets in grams and/or ₹, with the monthly amount needed.
+  - Prices refresh at most hourly, or with the Refresh button, and fall back to the manual/last price.
+  - Totals are included in net worth, and the advice covers concentration and gold share.
 - **Advice:** tips based on your own numbers, each with an estimated monthly saving.
 - **AI advisor (optional):** uses Google's free Gemini model with your own key, set in Settings. It sends only monthly totals per category.
 - **Savings:** goals with progress, an emergency-fund meter, a savings growth calculator, a 52-week savings challenge and 16 savings ideas.
@@ -41,7 +48,7 @@ It works on the laptop and on a phone on the same Wi-Fi, and both save to the sa
 ## Files
 | Path | Purpose |
 |---|---|
-| `server.py` | Local server: serves the site, saves `data/expenses.xlsx`, keeps backups |
+| `server.py` | Local server: serves the site, saves `data/expenses.xlsx`, keeps backups, fetches AMFI NAVs and Yahoo prices |
 | `start.command` | Double-click launcher (Mac) |
 | `index.html` | Page layout and icons |
 | `css/style.css` | Matrix-green styling for phone and laptop |
@@ -49,6 +56,7 @@ It works on the laptop and on a phone on the same Wi-Fi, and both save to the sa
 | `js/store.js` | Data model and reading/writing the Excel file |
 | `js/analytics.js` | Forecasts, advice, credit card tracking, auto-category rules |
 | `js/parser.js` | Reading CSV, Excel and PDF statements |
+| `js/invest.js` | Investments and gold: holdings, price refresh, gold rate and targets |
 | `js/app.js` | Screens, forms, charts, upload, savings tools and the AI advisor |
 | `sw.js`, `manifest.json`, `icons/` | Offline use and installing as an app |
 | `vendor/` | Chart.js 4.4.4, SheetJS 0.20.3 and pdf.js 3.11.174 |

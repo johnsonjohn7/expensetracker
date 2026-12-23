@@ -3,12 +3,15 @@
 
 Serves the website and stores all data in  data/expenses.xlsx  next to this file.
   GET  /api/data  -> the .xlsx file (404 if not created yet)
+  GET  /api/mf/search?q=  -> mutual fund schemes from AMFI (official daily NAV file)
+  GET  /api/mf/nav?codes=  -> latest NAV for AMFI scheme codes
+  GET  /api/quote?symbols= -> stock / gold / FX prices (Yahoo Finance, unofficial, ~15 min delay)
   GET  /api/meta  -> {"exists": bool, "mtime": float, "path": str}
   POST /api/data  -> replace the .xlsx (body = file bytes). Header X-Base-Mtime guards against
                      overwriting edits made in Excel meanwhile (returns 409 on conflict).
 A dated backup is kept in data/backups/ (one per day, last 30 days).
 """
-import json, os, shutil, socket, sys, time
+import json, os, shutil, socket, sys, time, threading, urllib.parse, urllib.request
 from datetime import date
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
@@ -36,6 +39,61 @@ def backup():
         os.remove(os.path.join(BACKUP_DIR, f))
 
 
+UA = {"User-Agent": "Mozilla/5.0 (Macintosh) ExpenseTracker/1.0"}
+_amfi = {"at": 0, "rows": []}
+_quotes = {}
+_lock = threading.Lock()
+
+
+def http_get(url, timeout=20):
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
+        return r.read()
+
+
+def amfi_rows():
+    """Parse AMFI NAVAll.txt (cached 3 hours)."""
+    with _lock:
+        if time.time() - _amfi["at"] < 3 * 3600 and _amfi["rows"]:
+            return _amfi["rows"]
+        txt = None
+        for url in ("https://portal.amfiindia.com/spages/NAVAll.txt", "https://www.amfiindia.com/spages/NAVAll.txt"):
+            try:
+                txt = http_get(url, 40).decode("utf-8", "ignore")
+                break
+            except Exception:
+                continue
+        if txt is None:
+            if _amfi["rows"]:
+                return _amfi["rows"]
+            raise RuntimeError("AMFI unreachable")
+        rows = []
+        for line in txt.splitlines():
+            f = line.split(";")
+            if len(f) < 6 or not f[0].strip().isdigit():
+                continue
+            try:
+                nav = float(f[-2])
+            except ValueError:
+                continue
+            name = " - ".join(x.strip() for x in f[3:-2] if x.strip() and x.strip() != "-")
+            rows.append({"code": f[0].strip(), "name": name, "nav": nav, "date": f[-1].strip()})
+        _amfi.update(at=time.time(), rows=rows)
+        return rows
+
+
+def quote(sym):
+    """Latest price + previous close from Yahoo's chart endpoint (cached 10 minutes)."""
+    c = _quotes.get(sym)
+    if c and time.time() - c["t"] < 600:
+        return c["q"]
+    url = "https://query1.finance.yahoo.com/v8/finance/chart/" + urllib.parse.quote(sym) + "?range=5d&interval=1d"
+    m = json.loads(http_get(url, 15))["chart"]["result"][0]["meta"]
+    q = {"price": m.get("regularMarketPrice"), "prev": m.get("chartPreviousClose"), "currency": m.get("currency"),
+         "name": m.get("longName") or m.get("shortName") or sym, "time": m.get("regularMarketTime")}
+    _quotes[sym] = {"t": time.time(), "q": q}
+    return q
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=ROOT, **kw)
@@ -58,6 +116,25 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?")[0]
+        qs = urllib.parse.parse_qs(self.path.partition("?")[2])
+        try:
+            if path == "/api/mf/search":
+                words = (qs.get("q", [""])[0]).lower().split()
+                hits = [r for r in amfi_rows() if all(w in r["name"].lower() or w == r["code"] for w in words)] if words else []
+                return self.json(200, hits[:25])
+            if path == "/api/mf/nav":
+                codes = set((qs.get("codes", [""])[0]).split(","))
+                return self.json(200, {r["code"]: {"nav": r["nav"], "date": r["date"], "name": r["name"]} for r in amfi_rows() if r["code"] in codes})
+            if path == "/api/quote":
+                out = {}
+                for sym in [x for x in (qs.get("symbols", [""])[0]).split(",") if x][:60]:
+                    try:
+                        out[sym] = quote(sym)
+                    except Exception as e:
+                        out[sym] = {"error": str(e)[:100]}
+                return self.json(200, out)
+        except Exception as e:
+            return self.json(502, {"error": str(e)[:200]})
         if path == "/api/meta":
             return self.json(200, {"exists": os.path.exists(DATA_FILE), "mtime": mtime(), "path": DATA_FILE})
         if path == "/api/data":

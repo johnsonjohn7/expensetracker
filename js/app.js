@@ -17,7 +17,7 @@ const accounts = () => ['Cash', ...Store.data.Banks.map(b => b.name)];
 
 const VIEWS = [
   ['dashboard', 'Dashboard', 'home'], ['transactions', 'Transactions', 'list'], ['upload', 'Import Statement', 'upload'],
-  ['banks', 'Banks & Balances', 'bank'], ['budgets', 'Budgets', 'target'], ['insights', 'Insights & Forecast', 'chart'],
+  ['banks', 'Banks & Balances', 'bank'], ['investments', 'Investments & Gold', 'trend'], ['budgets', 'Budgets', 'target'], ['insights', 'Insights & Forecast', 'chart'],
   ['savings', 'Savings & Goals', 'piggy'], ['settings', 'Settings', 'settings']
 ];
 const BOTTOM = ['dashboard', 'transactions', 'insights', 'savings'];
@@ -150,7 +150,7 @@ const Views = {
 
   banks() {
     const nw = Analytics.netWorth(), banks = Store.data.Banks;
-    return `<div class="tiles">${tile('Assets', money(nw.assets), '', 'wallet')}${tile('Liabilities', money(nw.debt), 'cards & loans', 'alert')}${tile('Net worth', money(nw.net), '', 'bank')}</div>
+    return `<div class="tiles">${tile('Assets', money(nw.assets), '', 'wallet')}${tile('Liabilities', money(nw.debt), 'cards & loans', 'alert')}${tile('Net worth', money(nw.net), nw.invest ? `incl. ${money(nw.invest)} investments` : '', 'bank')}</div>
       <div class="panel"><div class="panel-h"><h3>${icon('bank')}Accounts</h3><button class="btn primary sm" id="add-bank">${icon('plus')}Add account</button></div>
       ${banks.length ? banks.map(b => {
         const age = b.updated ? Math.floor((Date.now() - new Date(b.updated)) / 864e5) : null;
@@ -401,7 +401,7 @@ function bankForm(b) {
   const isNew = !b; b = b || { type: 'Savings', balance: '' };
   UI.modal(`<form id="bf"><div class="modal-h"><h3>${isNew ? 'Add account' : 'Update ' + esc(b.name)}</h3><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></div>
     <label>Name<input name="name" required value="${esc(b.name || '')}" list="bank-list" placeholder="e.g. HDFC Savings"></label>
-    <datalist id="bank-list">${['SBI', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Kotak Mahindra', 'Indian Bank', 'Canara Bank', 'Bank of Baroda', 'IndusInd', 'Yes Bank', 'IDFC First', 'Federal Bank', 'Union Bank', 'Paytm Wallet', 'Cash'].map(x => `<option value="${x}">`).join('')}</datalist>
+    <datalist id="bank-list">${['SBI', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Kotak Mahindra', 'Indian Bank', 'Canara Bank', 'Bank of Baroda', 'IndusInd', 'Yes Bank', 'IDFC First', 'Standard Chartered', 'Federal Bank', 'Union Bank', 'Paytm Wallet', 'Cash'].map(x => `<option value="${x}">`).join('')}</datalist>
     <label>Type<select name="type">${['Savings', 'Current', 'Salary', 'Credit Card', 'Wallet', 'Cash', 'Fixed Deposit', 'Investment', 'Loan'].map(x => `<option ${x === b.type ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
     <label>Current balance (for cards/loans: amount owed)<input name="balance" class="big-amt" type="number" inputmode="decimal" step="0.01" required value="${b.balance}"></label>
     <div id="cc-fields"><div class="row"><label>Credit limit<input name="limit" type="number" inputmode="decimal" value="${b.limit || ''}"></label>
@@ -559,7 +559,7 @@ function boot() {
     if (e.key === '/') { e.preventDefault(); location.hash = '#/transactions'; setTimeout(() => $('#f-q')?.focus(), 50); }
   });
   showApp();
-  FileStore.load().then(render);
+  FileStore.load().then(render).then(() => Invest.refresh()).then(r => r?.changed && render());
   addEventListener('focus', () => FileStore.refreshIfChanged());
   document.addEventListener('visibilitychange', () => !document.hidden && FileStore.refreshIfChanged());
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
