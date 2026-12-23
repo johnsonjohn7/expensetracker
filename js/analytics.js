@@ -144,7 +144,10 @@ const Analytics = {
     const invest = typeof Invest !== 'undefined' ? Invest.totals().value : 0;
     return { assets, debt, invest, net: assets + invest - debt };
   },
-  avgMonthlySpend() { const c = this.completeMonths(6); return c.length ? mean(c.map(m => m.spend)) : this.monthEndProjection().projected; },
+  avgMonthlySpend() { // with under 2 full months of history, don't trust a sparse month: use the larger of it and this month so far
+    const c = this.completeMonths(6), cur = this.monthStats(this.curMonth()).spend;
+    return c.length >= 2 ? mean(c.map(m => m.spend)) : Math.max(c[0]?.spend || 0, cur);
+  },
 
   /** Rule-based, personalised advice. Each item: {title, text, save (monthly est.)} */
   advice() {
