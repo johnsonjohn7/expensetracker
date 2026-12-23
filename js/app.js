@@ -402,7 +402,7 @@ function bankForm(b) {
   const isNew = !b; b = b || { type: 'Savings', balance: '' };
   UI.modal(`<form id="bf"><div class="modal-h"><h3>${isNew ? 'Add account' : 'Update ' + esc(b.name)}</h3><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></div>
     <label>Name<input name="name" required value="${esc(b.name || '')}" list="bank-list" placeholder="e.g. HDFC Savings"></label>
-    <datalist id="bank-list">${['SBI', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Kotak Mahindra', 'Indian Bank', 'Canara Bank', 'Bank of Baroda', 'IndusInd', 'Yes Bank', 'IDFC First', 'Standard Chartered', 'Federal Bank', 'Union Bank', 'Paytm Wallet', 'Cash'].map(x => `<option value="${x}">`).join('')}</datalist>
+    <datalist id="bank-list">${['SBI', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Kotak Mahindra', 'Indian Bank', 'Indian Overseas Bank', 'Canara Bank', 'Bank of Baroda', 'IndusInd', 'Yes Bank', 'IDFC First', 'Standard Chartered', 'Federal Bank', 'Union Bank', 'Paytm Wallet', 'Cash'].map(x => `<option value="${x}">`).join('')}</datalist>
     <label>Type<select name="type">${['Savings', 'Current', 'Salary', 'Credit Card', 'Wallet', 'Cash', 'Fixed Deposit', 'Investment', 'Loan'].map(x => `<option ${x === b.type ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
     <label>Current balance (for cards/loans: amount owed)<input name="balance" class="big-amt" type="number" inputmode="decimal" step="0.01" required value="${b.balance}"></label>
     <div id="min-fields"><label>Minimum balance to maintain (optional)<input name="minBal" type="number" inputmode="decimal" value="${b.minBal || ''}" placeholder="e.g. 5000"></label></div>
