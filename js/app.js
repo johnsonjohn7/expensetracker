@@ -35,6 +35,7 @@ const UI = {
     const d = $('#modal'); $('#modal-body').innerHTML = html; d.showModal();
     $$('[data-close]', d).forEach(b => b.onclick = () => d.close());
     onReady && onReady(d);
+    markNegatives($('#modal-body'));
   },
   close() { $('#modal').close(); }
 };
@@ -51,6 +52,17 @@ function chart(id, cfg) {
 
 /* ---------- routing ---------- */
 function route() { return (location.hash.replace('#/', '') || 'dashboard').split('?')[0]; }
+/** Show every negative amount (e.g. -₹5,795) in red. Runs after each page or dialog is drawn. */
+function markNegatives(root) {
+  if (!root || typeof document.createTreeWalker !== 'function') return;
+  const pre = money(-1).replace(/1.*$/, ''); if (!/[-−]/.test(pre)) return;
+  const rx = new RegExp('(?:' + pre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '|' + pre.replace(/-/g, '−').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')[\\d,]+(?:\\.\\d+)?', 'g');
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), hits = [];
+  while (w.nextNode()) { const n = w.currentNode; rx.lastIndex = 0;
+    if (rx.test(n.nodeValue) && !n.parentElement.closest('.minus, option, textarea, script, style')) hits.push(n); }
+  for (const n of hits) { const t = document.createElement('span'); rx.lastIndex = 0;
+    t.innerHTML = esc(n.nodeValue).replace(rx, m => `<span class="minus">${m}</span>`); n.replaceWith(...t.childNodes); }
+}
 function render() {
   const v = VIEWS.find(x => x[0] === route()) || VIEWS[0];
   $('#view-title').textContent = v[1];
@@ -58,6 +70,7 @@ function render() {
   Object.values(charts).forEach(c => c.destroy()); for (const k in charts) delete charts[k];
   $('#main').innerHTML = Views[v[0]]();
   (After[v[0]] || (() => {}))();
+  markNegatives($('#main'));
   closeMenu();
 }
 function buildNav() {
