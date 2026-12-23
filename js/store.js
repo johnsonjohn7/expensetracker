@@ -1,13 +1,13 @@
 /* Data model with a local cache, saved to data/expenses.xlsx through server.py. */
 const SCHEMA = {
   Transactions: ['id', 'date', 'description', 'category', 'amount', 'type', 'account', 'method', 'notes', 'source'],
-  Banks: ['id', 'name', 'type', 'balance', 'updated', 'limit', 'billDay', 'dueDay', 'minBal', 'purpose'],
+  Banks: ['id', 'name', 'type', 'balance', 'updated', 'limit', 'billDay', 'dueDay', 'minBal', 'purpose', 'emiAmt'],
   Budgets: ['category', 'limit'],
   Goals: ['id', 'name', 'target', 'saved', 'deadline', 'account'],
   Holdings: ['id', 'type', 'name', 'symbol', 'qty', 'avgPrice', 'price', 'priceAt', 'broker', 'purity', 'buyDate', 'notes'],
   Settings: ['key', 'value']
 };
-const NUM_FIELDS = new Set(['amount', 'balance', 'limit', 'target', 'saved', 'billDay', 'dueDay', 'minBal', 'qty', 'avgPrice', 'price']);
+const NUM_FIELDS = new Set(['amount', 'balance', 'limit', 'target', 'saved', 'billDay', 'dueDay', 'minBal', 'emiAmt', 'qty', 'avgPrice', 'price']);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 const Store = {

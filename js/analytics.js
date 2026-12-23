@@ -140,6 +140,14 @@ const Analytics = {
   emergencyCash() { // accounts labelled Emergency, else the Settings choice, else all cash
     const tagged = Store.data.Banks.filter(b => b.purpose === 'Emergency'); if (tagged.length) return sum(tagged.map(b => b.balance));
     const n = Store.get('emergencyAcc', ''), b = n && Store.data.Banks.find(x => x.name === n); return b ? b.balance : this.netWorth().assets; },
+  /** Loan EMI accounts: money needed before the next EMI debit (EMI + minimum balance). */
+  emiChecks() {
+    return Store.data.Banks.filter(b => b.purpose === 'Loan EMI' && b.emiAmt && b.dueDay).map(b => {
+      const due = this.nextDate(b.dueDay), days = Math.round((new Date(due + 'T00:00') - new Date(today() + 'T00:00')) / 864e5);
+      const need = b.emiAmt;
+      return { ...b, due, days, need, short: Math.max(0, need - b.balance) };
+    });
+  },
   netWorth() {
     let assets = 0, debt = 0;
     for (const b of Store.data.Banks) ['Credit Card', 'Loan'].includes(b.type) ? (debt += Math.abs(b.balance)) : (assets += b.balance);
@@ -187,7 +195,8 @@ const Analytics = {
       if (c.owed > 0 && c.days != null && c.days <= 7) out.push({ title: `${c.name}: pay ${M(c.owed)} by ${c.due}`, text: `Due in ${c.days} day(s). Pay the FULL amount, not the minimum. Card interest is typically 36-45% a year, plus late fees.`, save: c.owed * 0.035 });
       if (c.util > 0.3) out.push({ title: `${c.name} is ${Math.round(c.util * 100)}% of its limit`, text: `Keep usage under 30% of the limit (${M(c.limit * 0.3)}) to protect your credit score. Pay mid-cycle if needed.`, save: 0 });
     }
-    for (const b of Store.data.Banks) if (b.minBal && b.balance < b.minBal) out.push({ title: `${b.name} is below its minimum balance`, text: `Balance ${M(b.balance)} vs required ${M(b.minBal)}. Top up ${M(b.minBal - b.balance)} to avoid non-maintenance charges.`, save: 0 });
+    for (const e of this.emiChecks()) if (e.short > 0 && e.days <= 7) out.unshift({ title: `Refill ${e.name}: ${M(e.short)} short for the EMI`, text: `${M(e.emiAmt)} EMI is debited on ${e.due} (in ${e.days} day(s)). Transfer ${M(e.short)} before then to avoid bounce charges.`, save: 0 });
+    for (const b of Store.data.Banks) if (b.minBal && b.balance < b.minBal) out.push({ title: `${b.name} is below its minimum balance`, text: `Balance ${M(b.balance)} vs minimum ${M(b.minBal)}. Fine as a short-term fallback, but top up ${M(b.minBal - b.balance)} before month-end to avoid non-maintenance charges.`, save: 0 });
     const cardSpend = sum(this.cards().map(c => c.spent));
     if (cardSpend > cur.spend * 0.6 && cur.spend > 0) out.push({ title: `${Math.round(cardSpend / cur.spend * 100)}% of this month's spending is on credit cards`, text: 'Cards make spending feel painless. Check card totals weekly here, and set a card budget equal to what your bank can pay in full on the due date.', save: cardSpend * 0.05 });
     if (nw.debt > 0) out.push({ title: `Debt outstanding: ${M(nw.debt)}`, text: 'Pay credit cards in full every month and clear the highest-interest debt first (avalanche method).', save: 0 });

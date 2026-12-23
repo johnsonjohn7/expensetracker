@@ -96,7 +96,7 @@ const Views = {
     const mk = Analytics.curMonth(), s = Analytics.monthStats(mk), p = Analytics.monthEndProjection(), nw = Analytics.netWorth();
     const f = Analytics.forecastNext(), rate = s.income ? Math.round((s.income - s.spend) / s.income * 100) + '%' : '—';
     const recent = [...Store.data.Transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
-    const cards = Analytics.cards(), nextDue = cards.filter(c => c.due && c.owed > 0).sort((a, b) => a.days - b.days)[0], dueSoon = cards.filter(c => c.owed > 0 && c.days != null && c.days <= 5), lowMin = Store.data.Banks.filter(b => b.minBal && b.balance < b.minBal);
+    const cards = Analytics.cards(), nextDue = cards.filter(c => c.due && c.owed > 0).sort((a, b) => a.days - b.days)[0], dueSoon = cards.filter(c => c.owed > 0 && c.days != null && c.days <= 5), lowMin = Store.data.Banks.filter(b => b.minBal && b.balance < b.minBal), emiShort = Analytics.emiChecks().filter(e => e.short > 0 && e.days <= 5);
     const budgets = Store.data.Budgets.map(b => ({ ...b, spent: s.byCat[b.category] || 0 })).filter(b => b.limit && b.spent / b.limit >= 0.8);
     return `<div class="tiles">
       ${tile('Net worth', money(nw.net), `${Store.data.Banks.length} accounts`, 'bank')}
@@ -107,6 +107,7 @@ const Views = {
       ${tile('No-spend streak', Analytics.noSpendStreak() + ' days', 'Keep it going!', 'check')}
       ${cards.length ? tile('Credit card dues', money(sum(cards.map(c => c.owed))), nextDue ? `next due ${nextDue.due} · ${esc(nextDue.name)}` : `${cards.length} card(s)`, 'alert') : ''}
     </div>
+    ${emiShort.map(e => `<div class="banner" style="margin:0 0 16px">${icon('alert')}<span style="flex:1"><b>${esc(e.name)}</b>: refill ${money(e.short)} before ${e.due}. The ${money(e.emiAmt)} EMI is due in ${e.days} day(s).</span><a class="btn sm" href="#/banks">Transfer</a></div>`).join('')}
     ${lowMin.map(b => `<div class="banner" style="margin:0 0 16px">${icon('alert')}<span style="flex:1"><b>${esc(b.name)}</b> is ${money(b.minBal - b.balance)} below its minimum balance of ${money(b.minBal)}.</span><a class="btn sm" href="#/banks">Update</a></div>`).join('')}
     ${dueSoon.map(c => `<div class="banner" style="margin:0 0 16px">${icon('alert')}<span style="flex:1"><b>${esc(c.name)}</b>: ${money(c.owed)} due ${c.days === 0 ? 'today' : `in ${c.days} day(s)`} (${c.due}). Pay in full to avoid interest.</span><a class="btn sm" href="#/banks">Pay</a></div>`).join('')}
     ${budgets.length ? `<div class="panel"><div class="panel-h"><h3>${icon('alert')}Budget alerts</h3></div>${budgets.map(b => `<div class="small">${esc(b.category)}: ${money(b.spent)} / ${money(b.limit)}</div>${bar(b.spent / b.limit * 100, b.spent > b.limit ? 'badb' : 'warnb')}`).join('')}</div>` : ''}
@@ -161,7 +162,7 @@ const Views = {
         const age = b.updated ? Math.floor((Date.now() - new Date(b.updated)) / 864e5) : null;
         const c = b.type === 'Credit Card' ? Analytics.cards().find(x => x.id === b.id) : null;
         const cardInfo = c ? `<div class="meta">${c.limit ? `Limit ${money(c.limit)} · ${Math.round(c.util * 100)}% used` : 'Set a limit to track usage'}${c.due ? ` · due ${c.due} (${c.days}d)` : ''} · spent this month ${money(c.spent)}</div>${c.limit ? bar(c.util * 100, c.util > .3 ? 'warnb' : '') : ''}<button class="btn sm" data-pay="${b.id}">${icon('check')}Pay bill</button>` : '';
-        return `<div class="tx" style="align-items:flex-start"><div class="av">${icon(c ? 'wallet' : 'bank')}</div><div class="mid"><div class="desc">${esc(b.name)} ${b.purpose ? `<span class="badge">${esc(b.purpose)}</span>` : ''}</div><div class="meta">${esc(b.type)} · ${age === null ? 'never updated' : age === 0 ? 'updated today' : `updated ${age}d ago`}${age > 30 ? ' ⚠' : ''}</div>${b.minBal ? `<div class="meta ${b.balance < b.minBal ? 'warn' : ''}">Minimum ${money(b.minBal)} · ${b.balance < b.minBal ? `⚠ below by ${money(b.minBal - b.balance)}` : `✓ ${money(b.balance - b.minBal)} spendable`}</div>` : ''}${cardInfo}${purposeSel(b)}</div>
+        return `<div class="tx" style="align-items:flex-start"><div class="av">${icon(c ? 'wallet' : 'bank')}</div><div class="mid"><div class="desc">${esc(b.name)} ${b.purpose ? `<span class="badge">${esc(b.purpose)}</span>` : ''}</div><div class="meta">${esc(b.type)} · ${age === null ? 'never updated' : age === 0 ? 'updated today' : `updated ${age}d ago`}${age > 30 ? ' ⚠' : ''}</div>${b.minBal ? `<div class="meta ${b.balance < b.minBal ? 'warn' : ''}">Minimum ${money(b.minBal)} · ${b.balance < b.minBal ? `⚠ below by ${money(b.minBal - b.balance)}` : `✓ ${money(b.balance - b.minBal)} spendable`}</div>` : ''}${cardInfo}${(() => { const e = Analytics.emiChecks().find(x => x.id === b.id); return e ? `<div class="meta ${e.short && e.days <= 7 ? 'warn' : ''}">EMI ${money(e.emiAmt)} on day ${e.dueDay} · needs ${money(e.need)} by ${e.due} · ${e.short ? `refill ${money(e.short)}` : '✓ ready'}</div>` : ''; })()}${purposeSel(b)}</div>
         <div class="amt">${money(b.balance, 2)}</div><div class="acts"><button class="icon-btn" data-bedit="${b.id}" aria-label="Update ${esc(b.name)}">${icon('edit')}</button><button class="icon-btn" data-bdel="${b.id}" aria-label="Delete ${esc(b.name)}">${icon('trash')}</button></div></div>`;
       }).join('') : '<div class="empty">Add your bank accounts, cards, wallets and cash to see your total balance.</div>'}</div>
       <p class="small muted">Tip: update balances weekly or after importing a statement. Credit cards and loans count as liabilities.</p>`;
@@ -374,6 +375,7 @@ function txForm(t) {
     <label>Category</label><div class="chips" id="cat-chips"></div>
     <div class="row"><label>Date<input name="date" type="date" required value="${t.date}"></label>
       <label>Account<select name="account">${accounts().map(a => `<option ${a === t.account ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></label></div>
+    <div id="acc-warn" class="small warn" style="margin:-4px 0 10px"></div>
     <div class="row"><label>Payment method<select name="method">${['UPI', 'Credit Card', 'Debit Card', 'Cash', 'Net Banking', 'Wallet', 'Auto-debit', 'Other'].map(m => `<option ${m === t.method ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
       <label>Notes<input name="notes" value="${esc(t.notes || '')}"></label></div>
     <label class="row" style="flex-wrap:nowrap"><input type="checkbox" name="adjbal" ${isNew || /-bal$/.test(t.source || '') ? 'checked' : ''} style="flex:0 0 auto"><span>Update account balance (card: adds to amount owed)</span></label>
@@ -387,6 +389,15 @@ function txForm(t) {
     };
     $$('[data-type]', f).forEach(b => b.onclick = () => { t.type = b.dataset.type; paint(); });
     f.description.oninput = () => { if (!manualCat && f.description.value.length > 2) { t.category = categorize(f.description.value, t.type); paint(); } };
+    const accWarn = () => {
+      const b = Store.data.Banks.find(x => x.name === f.account.value), el = $('#acc-warn', f);
+      if (!b || b.purpose !== 'Loan EMI' || t.type !== 'expense') { el.textContent = ''; el.className = 'small warn'; return; }
+      const e = Analytics.emiChecks().find(x => x.id === b.id), after = b.balance - (parseFloat(f.amount.value) || 0) + (isNew ? 0 : t.amount);
+      if (e && e.days <= 10 && after < e.emiAmt) { el.className = 'small bad'; el.textContent = `⛔ This touches your loan EMI money: ${money(e.emiAmt)} is due ${e.due}. ${b.name} would have ${money(after)}.`; }
+      else if (b.minBal && after < b.minBal) { el.className = 'small warn'; el.textContent = `Uses ${b.name}'s ${money(b.minBal)} minimum balance (leaves ${money(after)}). Top it up before month-end.`; }
+      else { el.className = 'small muted'; el.textContent = `${b.name} is your Loan EMI account. Okay as a fallback; keep the EMI amount untouched.`; }
+    };
+    f.account.addEventListener('change', accWarn); f.amount.addEventListener('input', accWarn); setTimeout(accWarn);
     f.account.onchange = () => { const b = Store.data.Banks.find(x => x.name === f.account.value); if (b?.type === 'Credit Card') f.elements.method.value = 'Credit Card'; else if (f.account.value === 'Cash') f.elements.method.value = 'Cash'; };
     paint(); setTimeout(() => f.amount.focus(), 50);
     f.onsubmit = e => {
@@ -414,14 +425,16 @@ function bankForm(b) {
     <label>Purpose<select name="purpose"><option value="">Not set</option>${PURPOSES.map(p => `<option ${p === b.purpose ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
     <label>Type<select name="type">${['Savings', 'Current', 'Salary', 'Credit Card', 'Wallet', 'Cash', 'Fixed Deposit', 'Investment', 'Loan'].map(x => `<option ${x === b.type ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
     <label>Current balance (for cards/loans: amount owed)<input name="balance" class="big-amt" type="number" inputmode="decimal" step="0.01" required value="${b.balance}"></label>
+    <div id="emi-fields"><div class="row"><label>Loan EMI amount<input name="emiAmt" type="number" inputmode="decimal" value="${b.emiAmt || ''}" placeholder="e.g. 35000"></label><label>EMI debit day (1-31)<input name="emiDay" type="number" min="1" max="31" value="${b.purpose === 'Loan EMI' ? b.dueDay || '' : ''}"></label></div></div>
     <div id="min-fields"><label>Minimum balance to maintain (optional)<input name="minBal" type="number" inputmode="decimal" value="${b.minBal || ''}" placeholder="e.g. 5000"></label></div>
     <div id="cc-fields"><div class="row"><label>Credit limit<input name="limit" type="number" inputmode="decimal" value="${b.limit || ''}"></label>
       <label>Statement day (1-31)<input name="billDay" type="number" min="1" max="31" value="${b.billDay || ''}"></label><label>Payment due day (1-31)<input name="dueDay" type="number" min="1" max="31" value="${b.dueDay || ''}"></label></div></div>
     <button class="btn primary block" type="submit">${icon('check')}Save</button></form>`, d => {
     const f = $('#bf', d); setTimeout(() => f.balance.focus(), 50);
+    const emi = () => $('#emi-fields', d).classList.toggle('hidden', f.purpose.value !== 'Loan EMI'); f.purpose.addEventListener('change', emi); emi();
     const cc = () => { const card = f.type.value === 'Credit Card'; $('#cc-fields', d).classList.toggle('hidden', !card); $('#min-fields', d).classList.toggle('hidden', card || f.type.value === 'Loan'); }; f.type.onchange = cc; cc();
     f.onsubmit = e => { e.preventDefault(); const v = Object.fromEntries(new FormData(f));
-      const rec = { ...b, name: v.name.trim(), type: v.type, balance: parseFloat(v.balance) || 0, limit: +v.limit || 0, billDay: +v.billDay || 0, dueDay: +v.dueDay || 0, minBal: +v.minBal || 0, purpose: v.type === 'Credit Card' || v.type === 'Loan' ? '' : v.purpose, updated: new Date().toISOString(), id: b.id || uid() };
+      const rec = { ...b, name: v.name.trim(), type: v.type, balance: parseFloat(v.balance) || 0, limit: +v.limit || 0, billDay: +v.billDay || 0, dueDay: v.type === 'Credit Card' ? +v.dueDay || 0 : v.purpose === 'Loan EMI' ? +v.emiDay || 0 : 0, emiAmt: v.purpose === 'Loan EMI' ? +v.emiAmt || 0 : 0, minBal: +v.minBal || 0, purpose: v.type === 'Credit Card' || v.type === 'Loan' ? '' : v.purpose, updated: new Date().toISOString(), id: b.id || uid() };
       if (isNew) Store.data.Banks.push(rec); else Object.assign(Store.data.Banks.find(x => x.id === b.id), rec);
       Store.commit('Banks'); UI.close(); UI.toast('Balance saved'); render(); };
   });
