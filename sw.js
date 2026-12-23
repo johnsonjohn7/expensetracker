@@ -1,5 +1,5 @@
 // Offline cache for the app shell. The /api/ data endpoints are never cached.
-const CACHE = 'et-v15';
+const CACHE = 'et-v16';
 const SHELL = ['./', 'index.html', 'css/style.css', 'js/config.js', 'js/store.js', 'js/analytics.js', 'js/parser.js', 'js/app.js', 'js/invest.js', 'js/money.js',
   'vendor/chart.umd.min.js', 'vendor/xlsx.full.min.js', 'icons/icon.svg', 'manifest.json'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
