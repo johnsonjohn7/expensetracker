@@ -154,7 +154,7 @@ const Views = {
   banks() {
     const nw = Analytics.netWorth(), banks = Store.data.Banks;
     const byP = PURPOSES.map(p => [p, banks.filter(b => b.purpose === p && !isLiab(b))]).filter(([, bs]) => bs.length);
-    return `<div class="tiles">${tile('Assets', money(nw.assets), '', 'wallet')}${tile('Liabilities', money(nw.debt), 'cards & loans', 'alert')}${tile('Net worth', money(nw.net), nw.invest ? `incl. ${money(nw.invest)} investments` : '', 'bank')}</div>
+    return `<div class="tiles">${tile('Cash in accounts', money(nw.assets), `${Store.data.Banks.filter(b => !isLiab(b)).length} accounts`, 'wallet')}${tile('Investments', money(nw.invest || 0), 'stocks, funds, gold, plans', 'trend')}${tile('Liabilities', money(nw.debt), nw.loans ? `cards ${money(nw.debt - nw.loans)} · loans ${money(nw.loans)}` : 'cards & loans', 'alert')}${tile('Net worth', money(nw.net), 'cash + investments − liabilities', 'bank')}</div>
       ${byP.length ? `<div class="chips" style="margin-top:-6px">${byP.map(([p, bs]) => `<span class="badge" style="padding:6px 12px">${p}: ${money(sum(bs.map(b => b.balance)))}</span>`).join('')}</div>` : ''}
       <div class="panel"><div class="panel-h"><h3>${icon('bank')}Accounts</h3><div class="row shrink"><button class="btn sm" id="salary-day">${icon('wallet')}Salary day</button><button class="btn sm" id="transfer">${icon('repeat')}Transfer</button><button class="btn primary sm" id="add-bank">${icon('plus')}Add account</button></div></div>
       ${banks.length ? banks.map(b => {
