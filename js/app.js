@@ -383,7 +383,7 @@ const After = {
       $('#s-cats').value = ''; Store.commit();
       Store.setPref('rain', $('#s-rain').value === '1'); Rain.toggle(); UI.toast('Saved');
     };
-    $('#s-ai').onclick = () => { Store.setPref('geminiKey', $('#s-key').value.trim()); Store.setPref('geminiModel', $('#s-model').value.trim() || 'gemini-2.5-flash'); UI.toast('AI settings saved on this device'); };
+    $('#s-ai').onclick = () => { Store.setPref('geminiKey', $('#s-key').value.trim()); Store.setPref('geminiModel', $('#s-model').value.trim() || 'gemini-2.5-flash'); UI.toast('AI settings saved on this device'); buildNav(); render(); };
     $('#bk-exp').onclick = () => download(`expense-backup-${today()}.json`, JSON.stringify(Store.data, null, 1), 'application/json');
     $('#bk-imp').onchange = async e => {
       try { const d = JSON.parse(await e.target.files[0].text()); if (!confirm('Replace all current data with this backup?')) return;
@@ -398,8 +398,8 @@ const After = {
 };
 
 /* ---------- forms ---------- */
-function txForm(t) {
-  const isNew = !t; t = t || { type: 'expense', date: today(), category: 'Other', account: Store.get('lastAccount', 'Cash'), method: 'UPI' };
+function txForm(t, pre) {
+  const isNew = !t; t = t || { type: 'expense', date: today(), category: 'Other', account: Store.get('lastAccount', 'Cash'), method: 'UPI', ...pre };
   const cats = () => t.type === 'income' ? INCOME_CATEGORIES : allCats();
   UI.modal(`<form id="txf"><div class="modal-h"><h3>${isNew ? 'Add' : 'Edit'} transaction</h3><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></div>
     <div class="seg" role="group" aria-label="Type"><button type="button" data-type="expense">Expense</button><button type="button" data-type="income">Income</button></div>

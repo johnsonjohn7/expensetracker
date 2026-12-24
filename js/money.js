@@ -33,7 +33,7 @@ function transferForm(pre = {}) {
   UI.modal(`<form id="tf"><div class="modal-h"><h3>Transfer between accounts</h3><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></div>
     <p class="small muted">Moves money between your own accounts and updates both balances. Not counted as spending or income.</p>
     <div class="row"><label>From<select name="from">${accOpts(pre.from || def.restAcc)}</select></label><label>To<select name="to">${accOpts(pre.to || def.toAcc)}</select></label></div>
-    <div class="row"><label>Amount<input name="amount" class="big-amt" type="number" inputmode="decimal" step="0.01" min="0" required value="${pre.amount || ''}"></label><label>Date<input name="date" type="date" required value="${today()}"></label></div>
+    <div class="row"><label>Amount<input name="amount" class="big-amt" type="number" inputmode="decimal" step="0.01" min="0" required value="${pre.amount || ''}"></label><label>Date<input name="date" type="date" required value="${pre.date || today()}"></label></div>
     <label>Note (optional)<input name="note" value="${esc(pre.note || '')}" placeholder="e.g. savings sweep"></label>
     <button class="btn primary block">${icon('check')}Transfer</button></form>`, d => {
     const f = $('#tf', d); setTimeout(() => f.amount.focus(), 50);

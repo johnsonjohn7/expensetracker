@@ -114,3 +114,9 @@ It works on the laptop and on a phone on the same Wi-Fi, and both save to the sa
 - The recovery code is shown when the PIN is set. pin.json keeps the PIN encrypted with that code (Fernet). `POST /api/recover {code,new}` re-encrypts everything with the new PIN.
 - data/.admin-token is written on start (chmod 600). It lets scripts on localhost use the API, but only while the server is unlocked.
 - The client sends the token with every `api/` call through a fetch wrapper; a 401 shows the PIN screen. It also locks after `security.autoLockMin` minutes in the background (Settings sheet, default 5).
+
+## AI quick add (js/quickadd.js)
+- A ✦ button next to Profile at the bottom-left of the sidebar. It shows only once a Gemini key is saved in Settings.
+- Tapping it opens a small popup. You type a sentence or paste a bank SMS and press Submit (or Enter). Esc closes the popup.
+- Gemini returns one entry: an expense, income, transfer or Friends entry. The matching form opens filled in, and nothing is saved until you tap Save.
+- Sent to Google: the typed text, today's date, and the names of your accounts, categories and friends. Balances, Profile and other data are not sent.

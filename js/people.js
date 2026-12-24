@@ -106,8 +106,8 @@ function debtForm(pre) {
       <label>Amount<input name="amount" class="big-amt" type="number" inputmode="decimal" step="0.01" min="0" required value="${pre.amount || ''}"></label></div>
     <label>What for<input name="description" placeholder="e.g. Shirt" value="${esc(pre.description || '')}"></label>
     <div class="row"><label>Date<input name="date" type="date" required value="${pre.date || today()}"></label>
-      <label id="d-cat">Category<select name="category">${allCats().filter(c => !NON_SPEND.has(c)).map(c => `<option>${esc(c)}</option>`).join('')}</select></label>
-      <label id="d-acc">Account<select name="account">${banks.map(n => `<option ${n === Store.get('lastAccount', '') ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label></div>
+      <label id="d-cat">Category<select name="category">${allCats().filter(c => !NON_SPEND.has(c)).map(c => `<option ${c === pre.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      <label id="d-acc">Account<select name="account">${banks.map(n => `<option ${n === (pre.account || Store.get('lastAccount', '')) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label></div>
     <div id="d-sum" class="small muted"></div>
     <button class="btn primary block">${icon('check')}Save</button></form>`, d => {
     const f = $('#dbf', d);

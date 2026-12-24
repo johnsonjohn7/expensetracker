@@ -209,3 +209,9 @@ body.locked #shell,body.locked #bottom-nav,body.locked #fab,body.locked #modal{d
 #side-foot-nav a .ic{color:var(--g2)}#side-foot-nav a:hover{background:var(--panel2)}
 #side-foot-nav a.active{background:var(--g5);color:var(--g1);box-shadow:inset 3px 0 0 var(--g1)}
 #side-foot-nav+.side-foot{margin-top:0}
+
+/* AI quick add */
+#side-foot-nav.qa-row{display:flex;align-items:center;gap:6px}#side-foot-nav.qa-row a{flex:1}
+.qa-btn{flex:0 0 auto;width:40px;height:40px;display:grid;place-items:center;border:1px solid var(--g3);border-radius:10px;background:var(--panel2);color:var(--g1);cursor:pointer}
+.qa-btn:hover,.qa-btn:focus-visible{background:var(--g5);box-shadow:0 0 12px rgba(0,255,65,.35)}
+dialog.mini{width:min(420px,94vw)}.qa textarea{width:100%;resize:vertical;margin:4px 0 8px}
