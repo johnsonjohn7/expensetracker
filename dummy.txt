@@ -69,6 +69,9 @@ Only do this on a home network you trust: there's no password.
                     then runs from one salary to the day before the next. Pay dates on a weekend, or on a
                     date in the Lists sheet's 'Holiday' list, move to the working day before. Salary day
                     shows "Covers from / to" if a salary covers an unusual period.
+12. Friends      -> Friends (lent & owed): when a friend pays for you, add it there. It's saved as your
+                    expense and as money you owe them. Settle up records paying back (or being paid back)
+                    from an account. Stored in the Debts sheet. Counts in net worth.
 
 Optional: free AI advice
 ------------------------

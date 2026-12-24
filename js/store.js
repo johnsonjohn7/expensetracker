@@ -9,7 +9,8 @@ const SCHEMA = {
   Lists: ['list', 'value', 'detail', 'type'], // categories, keyword rules, bank names, purposes, gold purities...
   Bills: ['id', 'name', 'amount', 'day', 'account', 'category', 'method', 'startMonth', 'endMonth', 'loan', 'holding', 'payTo', 'active', 'adjustBalance', 'notes'],
   Loans: ['id', 'name', 'lender', 'principal', 'outstanding', 'rate', 'emi', 'startDate', 'endDate', 'account', 'notes', 'updated'],
-  NetWorth: ['month', 'cash', 'investments', 'cardDebt', 'loans', 'netWorth', 'updated']
+  NetWorth: ['month', 'cash', 'investments', 'cardDebt', 'loans', 'netWorth', 'updated'],
+  Debts: ['id', 'date', 'person', 'kind', 'amount', 'description', 'account', 'txId', 'notes']
 };
 const NUM_FIELDS = new Set(['amount', 'balance', 'limit', 'target', 'saved', 'billDay', 'dueDay', 'minBal', 'emiAmt', 'qty', 'avgPrice', 'price',
   'day', 'principal', 'outstanding', 'rate', 'emi', 'cash', 'investments', 'cardDebt', 'loans', 'netWorth', 'chitValue', 'months', 'paidCount']);
@@ -141,7 +142,7 @@ const FileStore = {
     }
     for (const b of Store.data.Banks) b.id ||= uid();
     for (const g of Store.data.Goals) g.id ||= uid();
-    for (const t of ['Bills', 'Loans']) for (const o of Store.data[t]) o.id ||= uid();
+    for (const t of ['Bills', 'Loans', 'Debts']) for (const o of Store.data[t]) o.id ||= uid();
   },
   buildWorkbook() {
     const wb = XLSX.utils.book_new();

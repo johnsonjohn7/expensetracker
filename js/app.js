@@ -394,7 +394,7 @@ function txForm(t) {
     <datalist id="desc-list">${[...new Set(Store.data.Transactions.slice(-200).map(x => x.description))].slice(0, 50).map(d => `<option value="${esc(d)}">`).join('')}</datalist>
     <label>Category</label><div class="chips" id="cat-chips"></div>
     <div class="row"><label>Date<input name="date" type="date" required value="${t.date}"></label>
-      <label>Account<select name="account">${accounts().map(a => `<option ${a === t.account ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></label></div>
+      <label>Account<select name="account">${uniqList([...accounts(), t.account].filter(Boolean)).map(a => `<option ${a === t.account ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></label></div>
     <div id="acc-warn" class="small warn" style="margin:-4px 0 10px"></div>
     <div class="row"><label>Payment method<select name="method">${uniqList([...PAY_METHODS, t.method].filter(Boolean)).map(m => `<option ${m === t.method ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
       <label>Notes<input name="notes" value="${esc(t.notes || '')}"></label></div>

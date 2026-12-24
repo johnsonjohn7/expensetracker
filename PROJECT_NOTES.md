@@ -92,3 +92,13 @@ It works on the laptop and on a phone on the same Wi-Fi, and both save to the sa
 - New "Bills & Loans" page; next-7-days bills panel on the Dashboard; net worth history on Insights.
 - `Payment method` list moved to the Lists sheet.
 - **server.py** refuses (412) any save that would remove a sheet or column the file already has, even with X-Force. This blocks old browser tabs, which twice wiped the account labels.
+
+## Friends: lent and owed (js/people.js)
+- Debts sheet: id, date, person, kind, amount, description, account, txId, notes. The kind is one of:
+  - `paid`: they paid for me. An expense with account `Paid by <name>`; no bank balance changes.
+  - `borrowed`: income into an account, as Transfers.
+  - `lent`: expense from an account, as Transfers.
+  - `repaid`: expense from an account, as Transfers.
+  - `received`: income into an account, as Transfers.
+- Balance per person = sum of sign × amount. Positive means I owe them. Net worth counts what I owe as debt and what I'm owed as an asset.
+- Deleting an entry removes its transaction and reverses the balance change.
