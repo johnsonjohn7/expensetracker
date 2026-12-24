@@ -120,3 +120,5 @@ It works on the laptop and on a phone on the same Wi-Fi, and both save to the sa
 - Tapping it opens a small popup. You type a sentence or paste a bank SMS and press Submit (or Enter). Esc closes the popup.
 - Gemini returns one entry: an expense, income, transfer or Friends entry. The matching form opens filled in, and nothing is saved until you tap Save.
 - Sent to Google: the typed text, today's date, and the names of your accounts, categories and friends. Balances, Profile and other data are not sent.
+- Ask mode: a question (it starts with what, list, how and so on, or ends with ?) is answered from your data in the same popup, with follow-ups. For a question it also sends the last 12 months of transactions (each tagged with its pay-cycle month), bills, loans, account balances, budgets, goals, holdings and friends' balances. Profile, the PIN and settings are never sent.
+- Model: APP_CONFIG.GEMINI_MODEL (gemini-3.5-flash-lite), unless one is set in Settings → AI.

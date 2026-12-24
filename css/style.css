@@ -215,3 +215,4 @@ body.locked #shell,body.locked #bottom-nav,body.locked #fab,body.locked #modal{d
 .qa-btn{flex:0 0 auto;width:40px;height:40px;display:grid;place-items:center;border:1px solid var(--g3);border-radius:10px;background:var(--panel2);color:var(--g1);cursor:pointer}
 .qa-btn:hover,.qa-btn:focus-visible{background:var(--g5);box-shadow:0 0 12px rgba(0,255,65,.35)}
 dialog.mini{width:min(420px,94vw)}.qa textarea{width:100%;resize:vertical;margin:4px 0 8px}
+.qa-out{max-height:50vh;overflow:auto;margin-bottom:10px}.qa-q{color:var(--g1);font-family:var(--mono);margin:10px 0 4px}.qa-q::before{content:'> '}.qa-a{line-height:1.5}
