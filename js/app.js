@@ -178,7 +178,8 @@ const Views = {
       ${banks.length ? banks.map(b => {
         const age = b.updated ? Math.floor((Date.now() - new Date(b.updated)) / 864e5) : null;
         const c = b.type === 'Credit Card' ? Analytics.cards().find(x => x.id === b.id) : null;
-        const cardInfo = c ? `<div class="meta">${c.limit ? `Limit ${money(c.limit)} · ${Math.round(c.util * 100)}% used` : 'Set a limit to track usage'}${c.due ? ` · due ${c.due} (${c.days}d)` : ''} · spent this month ${money(c.spent)}</div>${typeof Plans !== 'undefined' ? Store.data.Loans.filter(l => l.account === b.name).map(l => { const i = Plans.info(l); return `<div class="meta">${icon('repeat')} ${esc(l.name)}: ${money(i.E)}/month on this card${l.outstanding ? ` · ${money(l.outstanding)} left` : ''}${i.n != null && isFinite(i.n) ? ` · ${i.n} months · ends ${fmtMonth(i.endMk)}` : ''}</div>`; }).join('') : ''}${c.limit ? bar(c.util * 100, c.util > .3 ? 'warnb' : '') : ''}<button class="btn sm" data-pay="${b.id}">${icon('check')}Pay bill</button>` : '';
+        const cardInfo = c ? `<div class="meta">${c.limit ? `Limit ${money(c.limit)} · ${Math.round(c.util * 100)}% used` : 'Set a limit to track usage'}${c.due ? ` · due ${c.due} (${c.days}d)` : ''} · spent this month ${money(c.spent)}</div>${typeof Plans !== 'undefined' ? Store.data.Loans.filter(l => l.account === b.name).map(l => { const i = Plans.info(l); return `<div class="meta">${icon('repeat')} ${esc(l.name)}: ${money(i.E)}/month on this card${l.outstanding ? ` · ${money(l.outstanding)} left` : ''}${i.n != null && isFinite(i.n) ? ` · ${i.n} months · ends ${fmtMonth(i.endMk)}` : ''}</div>`; }).join('') : ''}${c.limit ? bar(c.util * 100, c.util > .3 ? 'warnb' : '') : ''}${c.owed > 0 ? `<button class="btn sm" data-pay="${b.id}">${icon('check')}Pay bill</button>`
+          : `<div class="row" style="gap:8px;margin-top:6px"><button class="btn sm" disabled title="Nothing to pay">${icon('check')}Paid ✓</button><button class="btn sm primary" data-newbill="${b.id}">${icon('plus')}Add new bill</button></div>`}` : '';
         return `<div class="tx bank-row" style="align-items:flex-start"><div class="av">${icon(c ? 'wallet' : 'bank')}</div><div class="mid"><div class="desc acc-line"><span class="acc-name">${esc(b.name)}</span>${purposeSel(b) || (b.purpose ? `<span class="badge">${esc(b.purpose)}</span>` : '')}</div><div class="meta">${esc(b.type)} · ${age === null ? 'never updated' : age === 0 ? 'updated today' : `updated ${age}d ago`}${age > 30 ? ' ⚠' : ''}</div>${b.minBal ? `<div class="meta ${b.balance < b.minBal ? 'warn' : ''}">Minimum ${money(b.minBal)} · ${b.balance < b.minBal ? `⚠ below by ${money(b.minBal - b.balance)}` : `✓ ${money(b.balance - b.minBal)} spendable`}</div>` : ''}${cardInfo}${(() => { const e = Analytics.emiChecks().find(x => x.id === b.id); return e ? `<div class="meta ${e.short && e.days <= 7 ? 'warn' : ''}">EMI ${money(e.emiAmt)} on day ${e.dueDay} · needs ${money(e.need)} by ${e.due} · ${e.short ? `refill ${money(e.short)}` : '✓ ready'}</div>` : ''; })()}</div>
         <div class="amt">${money(b.balance, 2)}</div><div class="acts"><button class="icon-btn" data-bedit="${b.id}" aria-label="Update ${esc(b.name)}">${icon('edit')}</button><button class="icon-btn" data-bdel="${b.id}" aria-label="Delete ${esc(b.name)}">${icon('trash')}</button></div></div>`;
       }).join('') : '<div class="empty">Add your bank accounts, cards, wallets and cash to see your total balance.</div>'}</div>
@@ -324,6 +325,7 @@ const After = {
     $$('[data-purpose]').forEach(s => s.onchange = () => { const b = Store.data.Banks.find(x => x.id === s.dataset.purpose); b.purpose = s.value; Store.commit(); render(); UI.toast(s.value ? `${b.name} labelled ${s.value}` : 'Label removed'); });
     $('#salary-day').onclick = salaryForm; $('#transfer').onclick = () => transferForm();
     $$('[data-pay]').forEach(b => b.onclick = () => payCardForm(Store.data.Banks.find(x => x.id === b.dataset.pay)));
+    $$('[data-newbill]').forEach(b => b.onclick = () => newCardBillForm(Store.data.Banks.find(x => x.id === b.dataset.newbill)));
     $$('[data-bedit]').forEach(b => b.onclick = () => bankForm(Store.data.Banks.find(x => x.id === b.dataset.bedit)));
     $$('[data-bdel]').forEach(b => b.onclick = () => { if (confirm('Delete this account?')) { Store.data.Banks = Store.data.Banks.filter(x => x.id !== b.dataset.bdel); Store.commit('Banks'); render(); } });
   },
@@ -481,6 +483,20 @@ function applyBalance(t, dir) {
   const effect = t.type === 'expense' ? -t.amount : t.amount;      // effect on an asset account
   b.balance = Math.round((b.balance + dir * (isLiab(b) ? -effect : effect)) * 100) / 100;
   b.updated = new Date().toISOString(); return true;
+}
+/** A new card statement arrived: set the amount owed (and due day) after the card was fully paid. */
+function newCardBillForm(card) {
+  UI.modal(`<form id="nbf"><div class="modal-h"><h3>New bill: ${esc(card.name)}</h3><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></div>
+    <p class="small muted">Enter the total due on the new statement. This sets what you owe on the card. Purchases you already added stay as they are.</p>
+    <div class="row"><label>Statement total due<input name="amount" class="big-amt" type="number" inputmode="decimal" step="0.01" min="0" required></label>
+      <label>Due day (1-31)<input name="dueDay" type="number" min="1" max="31" value="${card.dueDay || ''}"></label></div>
+    <button class="btn primary block">${icon('check')}Save bill</button></form>`, d => {
+    const f = $('#nbf', d); setTimeout(() => f.amount.focus(), 50);
+    f.onsubmit = e => { e.preventDefault(); const amt = parseFloat(f.amount.value);
+      if (!(amt >= 0)) return UI.toast('Enter the amount due');
+      card.balance = Math.round(amt * 100) / 100; card.dueDay = +f.dueDay.value || card.dueDay; card.updated = new Date().toISOString();
+      Store.commit(); UI.close(); render(); UI.toast(`${card.name}: ${money(amt)} due ✓`); };
+  });
 }
 function payCardForm(card) {
   const banks = Store.data.Banks.filter(b => !isLiab(b));
