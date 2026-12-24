@@ -29,7 +29,7 @@ Return JSON: {"action":"expense|income|transfer|friend","amount":number,"date":"
 - expense category one of: ${JSON.stringify(allCats())}. income category one of: ${JSON.stringify(INCOME_CATEGORIES)}.
 - known people: ${JSON.stringify(People.names())} (reuse the same spelling when it is the same person).
 Note: ${text}`;
-    const model = Store.pref('geminiModel', 'gemini-2.5-flash');
+    const model = aiModel();
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': Store.pref('geminiKey', '') },
       body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0 } }) });

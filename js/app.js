@@ -278,7 +278,7 @@ const Views = {
         <button class="btn primary" id="s-save">${icon('check')}Save preferences</button></div>
       <div class="panel"><div class="panel-h"><h3>${icon('spark')}Free AI model (optional)</h3></div>
         <p class="small muted">Get a free API key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. Stored only on this device.</p>
-        <div class="row"><label>Gemini API key<input id="s-key" type="password" autocomplete="off" value="${esc(Store.pref('geminiKey', ''))}"></label><label>Model<input id="s-model" value="${esc(Store.pref('geminiModel', 'gemini-2.5-flash'))}"></label></div>
+        <div class="row"><label>Gemini API key<input id="s-key" type="password" autocomplete="off" value="${esc(Store.pref('geminiKey', ''))}"></label><label>Model<input id="s-model" value="${esc(aiModel())}"></label></div>
         <button class="btn" id="s-ai">${icon('check')}Save AI settings</button></div>
       <div class="panel"><div class="panel-h"><h3>${icon('download')}Backup</h3></div><div class="row">
         <button class="btn" id="bk-exp">${icon('download')}Export JSON backup</button>
@@ -383,7 +383,7 @@ const After = {
       $('#s-cats').value = ''; Store.commit();
       Store.setPref('rain', $('#s-rain').value === '1'); Rain.toggle(); UI.toast('Saved');
     };
-    $('#s-ai').onclick = () => { Store.setPref('geminiKey', $('#s-key').value.trim()); Store.setPref('geminiModel', $('#s-model').value.trim() || 'gemini-2.5-flash'); UI.toast('AI settings saved on this device'); buildNav(); render(); };
+    $('#s-ai').onclick = () => { Store.setPref('geminiKey', $('#s-key').value.trim()); Store.setPref('geminiModel', $('#s-model').value.trim() || APP_CONFIG.GEMINI_MODEL); UI.toast('AI settings saved on this device'); buildNav(); render(); };
     $('#bk-exp').onclick = () => download(`expense-backup-${today()}.json`, JSON.stringify(Store.data, null, 1), 'application/json');
     $('#bk-imp').onchange = async e => {
       try { const d = JSON.parse(await e.target.files[0].text()); if (!confirm('Replace all current data with this backup?')) return;
@@ -567,6 +567,8 @@ async function handleFile(file) {
 }
 
 /* ---------- AI advisor (Gemini free tier) ---------- */
+/** Model from Settings; the retired gemini-2.5-flash default (saved along with the key) becomes the current default. */
+const aiModel = () => { const m = String(Store.pref('geminiModel', '') || '').trim(); return !m || m === 'gemini-2.5-flash' ? APP_CONFIG.GEMINI_MODEL : m; };
 async function askAI() {
   const key = Store.pref('geminiKey', ''), out = $('#ai-out');
   if (!key) { out.innerHTML = 'Add your free Gemini API key in <a href="#/settings">Settings</a> first.'; return; }
@@ -580,7 +582,7 @@ Total assets: ${Math.round(nw.assets)}, debt: ${Math.round(nw.debt)}. Statistica
 Give: 1) a 2-line summary of spending behaviour, 2) your own next-month spending prediction with reasoning, 3) the 5 most impactful specific ways to cut expenses with estimated monthly savings, 4) 3 saving/investing ideas suited to these numbers. Be concise, use short bullet points, use **bold** for key numbers.`;
   out.textContent = 'Thinking…';
   try {
-    const model = Store.pref('geminiModel', 'gemini-2.5-flash');
+    const model = aiModel();
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }) });
     const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || r.status);
