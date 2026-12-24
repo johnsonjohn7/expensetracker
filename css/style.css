@@ -184,3 +184,6 @@ dialog::backdrop{background:rgba(0,0,0,.7)}
 .top-logo img{height:36px;width:auto;filter:drop-shadow(0 0 1px rgba(95,220,160,.9)) drop-shadow(0 0 6px rgba(0,255,65,.25))}
 .topbar h2{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:calc(50% - 64px)}
 @media (min-width:900px){.topbar h2{max-width:calc(50% - 40px)}}
+/* keep the save status on the right, clear of the centred logo; on phones show only its coloured dot */
+.sync{margin-left:auto;min-width:0;max-width:calc(50% - 90px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:600px){.sync{font-size:0;gap:0}}
