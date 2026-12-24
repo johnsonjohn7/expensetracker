@@ -1,6 +1,6 @@
 /* Data model with a local cache, saved to data/expenses.xlsx through server.py. */
 const SCHEMA = {
-  Transactions: ['id', 'date', 'description', 'category', 'amount', 'type', 'account', 'method', 'notes', 'source'],
+  Transactions: ['id', 'date', 'description', 'category', 'amount', 'type', 'account', 'method', 'notes', 'source', 'periodStart', 'periodEnd'],
   Banks: ['id', 'name', 'type', 'balance', 'updated', 'limit', 'billDay', 'dueDay', 'minBal', 'purpose', 'emiAmt'],
   Budgets: ['category', 'limit'],
   Goals: ['id', 'name', 'target', 'saved', 'deadline', 'account'],
@@ -19,7 +19,9 @@ const Store = {
   data: Object.fromEntries(Object.keys(SCHEMA).map(k => [k, []])),
   dirty: localStorage.getItem('et_dirty_file') === '1',
 
+  rev: 0, // bumped on every data change (lets derived caches like pay cycles know)
   loadLocal() {
+    this.rev++;
     try {
       const d = JSON.parse(localStorage.getItem('et_data') || '{}');
       for (const k in SCHEMA) this.data[k] = Array.isArray(d[k]) ? d[k] : [];
@@ -29,7 +31,7 @@ const Store = {
     localStorage.setItem('et_data', JSON.stringify(this.data));
     localStorage.setItem('et_dirty_file', this.dirty ? '1' : '');
   },
-  commit() { this.dirty = true; this.saveLocal(); FileStore.schedule(); },
+  commit() { this.rev++; this.dirty = true; this.saveLocal(); FileStore.schedule(); },
   clearAll() { for (const k in SCHEMA) this.data[k] = []; this.dirty = false; this.saveLocal(); },
 
   // settings saved in the Settings sheet of the Excel file
@@ -115,6 +117,7 @@ const FileStore = {
     return added;
   },
   readWorkbook(buf) {
+    this.rev++;
     const wb = XLSX.read(buf, { type: 'array' });
     this.unknownCols = [];
     this.extraSheets = wb.SheetNames.filter(n => !SCHEMA[n]).map(n => [n, wb.Sheets[n]]);

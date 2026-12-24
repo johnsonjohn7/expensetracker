@@ -65,6 +65,10 @@ Only do this on a home network you trust: there's no password.
 10. Salary day   -> Banks -> Salary day splits your salary between accounts. The plan is saved in Settings
                     (salary.* rows). Set salary.forNextMonth = true if a salary paid late in the month is for
                     the next month.
+11. Pay cycles    -> Optional. In Settings set cycle.mode = salary and salary.salaryDay (e.g. 25). Each "month"
+                    then runs from one salary to the day before the next. Pay dates on a weekend, or on a
+                    date in the Lists sheet's 'Holiday' list, move to the working day before. Salary day
+                    shows "Covers from / to" if a salary covers an unusual period.
 
 Optional: free AI advice
 ------------------------

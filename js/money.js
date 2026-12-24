@@ -45,10 +45,24 @@ function transferForm(pre = {}) {
   });
 }
 
+/* Salary day "Covers from / to": pre-filled from the salary date up to the day before the next expected pay date. */
+function salaryCover(f) {
+  if (!f.pStart) return () => null;
+  let auto = {};
+  const guess = () => { const date = f.date.value || today(), mk = monthKey(date), nx = [Cycle.payDate(mk), Cycle.payDate(addMonths(mk, 1)), Cycle.payDate(addMonths(mk, 2))].find(x => dayDiff(x, date) > 15);
+    return { start: date, end: addDays(nx, -1) }; };
+  const fill = () => { const g = guess(); if (!f.pStart.value || f.pStart.value === auto.start) f.pStart.value = g.start; if (!f.pEnd.value || f.pEnd.value === auto.end) f.pEnd.value = g.end; auto = g; show(); };
+  const show = () => { const s = f.pStart.value, e = f.pEnd.value; $('#sf-cyc', f).textContent = s && e ? `Counts as ${fmtMonth(monthKey(addDays(s, 15)))}: ${dayDiff(e, s) + 1} days. Next salary expected ${addDays(e, 1)}.` : ''; };
+  f.date.addEventListener('input', fill); f.pStart.addEventListener('input', show); f.pEnd.addEventListener('input', show); fill();
+  return () => { const s = f.pStart.value, e = f.pEnd.value; if (!s || !e || e < s) return null;
+    return { start: s, end: e, key: monthKey(addDays(s, 15)), edited: s !== f.date.value || e !== auto.end }; };
+}
+
 function salaryForm() {
   const p = salaryPlan(), mk = monthKey(today());
   UI.modal(`<form id="sf"><div class="modal-h"><h3>Salary day</h3><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></div>
     <div class="row"><label>Salary received<input name="salary" class="big-amt" type="number" inputmode="decimal" required value="${p.last || ''}"></label><label>Date<input name="date" type="date" required value="${today()}"></label></div>
+    ${Cycle.on() ? `<div class="row"><label>Covers from<input name="pStart" type="date"></label><label>Covers to<input name="pEnd" type="date"></label></div><div id="sf-cyc" class="small muted" style="margin:-4px 0 10px"></div>` : ''}
     <label>Salary comes into<select name="account">${accOpts(p.account)}</select></label>
     <div class="row"><label>Send to<select name="toAcc">${accOpts(p.toAcc)}</select></label><label>Amount<input name="toAmt" type="number" inputmode="decimal" value="${p.toAmt}"></label></div>
     ${p.refill > 0 ? `<label class="row" style="flex-wrap:nowrap"><input type="checkbox" name="refill" checked style="flex:0 0 auto"><span>One-time refill: <b>+${money(p.refill)}</b> to ${esc(p.toAcc)}${p.refillNote ? ` <span class="muted">(${esc(p.refillNote)})</span>` : ''}</span></label>` : ''}
@@ -61,7 +75,7 @@ function salaryForm() {
     <div id="sf-sum" class="small mono"></div>
     <label class="row" style="flex-wrap:nowrap"><input type="checkbox" name="save" checked style="flex:0 0 auto"><span>Remember these amounts and accounts as my monthly plan</span></label>
     <button class="btn primary block">${icon('check')}Record salary &amp; split</button></form>`, d => {
-    const f = $('#sf', d);
+    const f = $('#sf', d), cyc = salaryCover(f);
     const calc = () => {
       const sal = +f.salary.value || 0, m = f.extra.checked, mAmt = +f.extraAmt.value || 0, cover = !m && f.cover.checked;
       const refill = f.elements.refill?.checked ? p.refill : 0;
@@ -78,9 +92,10 @@ function salaryForm() {
       e.preventDefault(); const c = calc(), date = f.date.value;
       if (!(c.sal > 0)) return UI.toast('Enter the salary amount');
       if (c.rest < 0) return UI.toast('Salary is less than the amounts to send');
-      const forM = incomeMonth({ category: 'Salary', date });
+      const cov = cyc(), forM = cov ? cov.key : incomeMonth({ category: 'Salary', date });
       if (salaryFor(forM) && !confirm(`A salary is already recorded for ${fmtMonth(forM)}. Record another one?`)) return;
       addIncome(`Salary (${fmtMonth(forM)})`, 'Salary', c.sal, f.account.value, date, 'Recorded with Salary day');
+      if (cov?.edited) Object.assign(Store.data.Transactions[Store.data.Transactions.length - 1], { periodStart: cov.start, periodEnd: cov.end });
       if (c.m && c.mAmt > 0) addIncome(p.extraLabel, p.extraCategory || 'Other Income', c.mAmt, f.extraAcc.value, date, p.extraPurpose ? 'Towards ' + p.extraPurpose : 'Monthly extra income');
       if (c.toAmt > 0) moveMoney(f.account.value, f.toAcc.value, c.toAmt, date, c.m ? 'Monthly split' : `Monthly split (incl. ${p.extraLabel})`);
       if (c.rest > 0) moveMoney(f.account.value, f.restAcc.value, c.rest, date, 'Monthly split - rest of salary');
@@ -96,7 +111,15 @@ function salaryForm() {
 (() => {
   const base = Analytics.advice.bind(Analytics);
   Analytics.advice = function () {
-    const out = base(), p = salaryPlan(), mk = monthKey(today()), tx = Store.data.Transactions.filter(t => monthKey(t.date) === mk);
+    const out = base(), p = salaryPlan(), mk = periodKey(today()), tx = Store.data.Transactions.filter(t => periodKey(t.date) === mk);
+    if (Cycle.on()) { // pay cycles: this cycle started on its expected pay date, so its salary should be in
+      const r = Cycle.range(mk);
+      if (!salaryFor(mk)) out.unshift({ title: `Salary day: record the ${fmtMonth(mk)} salary`, text: `Expected in ${p.account} on ${r.start} (the ${p.salaryDay}th, moved earlier for weekends and holidays in the Lists sheet). Banks → Salary day sends ${money(p.toAmt + (p.refill || 0))} to ${p.toAcc} and the rest to ${p.restAcc}.`, save: 0 });
+      if (p.refill > 0) out.unshift({ title: `Next salary: refill ${p.toAcc} with ${money(p.refill)}`, text: `${p.refillNote || 'Money used from this account'}. Salary day will add it to the ${p.toAcc} transfer automatically.`, save: 0 });
+      if (p.extraAmt && salaryFor(mk) && !tx.some(t => t.description === p.extraLabel && t.type === 'income'))
+        out.unshift({ title: `${p.extraLabel}: ${money(p.extraAmt)} not recorded this month`, text: `${p.extraAcc} needs it${p.extraPurpose ? ' for the ' + p.extraPurpose : ''}. If it isn't coming, cover it with Banks → Transfer or from your savings.`, save: 0 });
+      return out;
+    }
     // salary for a month arrives from the salaryDay of the month before, or at the latest on the 1st of that month
     const early = p.forNextMonth === true, day = new Date().getDate();
     const want = early && day >= p.salaryDay ? addMonths(mk, 1) : mk, label = typeof fmtMonth === 'function' ? fmtMonth(want) : want;

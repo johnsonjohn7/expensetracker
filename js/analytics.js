@@ -29,10 +29,66 @@ const sum = a => a.reduce((s, x) => s + x, 0);
 const mean = a => a.length ? sum(a) / a.length : 0;
 const std = a => { const m = mean(a); return Math.sqrt(mean(a.map(x => (x - m) ** 2))); };
 
+/* Pay cycles. With Settings cycle.mode = salary, a "month" runs from one salary to the day before the next one,
+   and is named after the month it mostly covers (salary on 24 Dec -> January). The expected pay date is
+   salary.salaryDay, moved earlier past Saturdays, Sundays and dates in the Lists sheet's 'Holiday' list.
+   A recorded salary near that date replaces the prediction; its periodStart / periodEnd (Salary day ->
+   Covers from / to) override both. Any other cycle.mode keeps calendar months. */
+const dayDiff = (a, b) => Math.round((new Date(a + 'T00:00') - new Date(b + 'T00:00')) / 864e5);
+const addDays = (iso, n) => { const d = new Date(iso + 'T00:00'); d.setDate(d.getDate() + n); return isoDate(d); };
+const Cycle = {
+  cache: { sig: null, list: null },
+  on() { const d = Number(Store.group('salary', { salaryDay: 0 }).salaryDay) || 0;
+    return String(Store.group('cycle', { mode: 'calendar' }).mode).toLowerCase() === 'salary' && d >= 1 && d <= 31 ? d : 0; },
+  /** expected pay date in calendar month mk */
+  payDate(mk, day = this.on(), hol = new Set(listOf('Holiday').map(r => String(r.value).slice(0, 10)))) {
+    const [y, m] = mk.split('-').map(Number), d = new Date(y, m - 1, Math.min(day, daysIn(mk)));
+    while (d.getDay() === 0 || d.getDay() === 6 || hol.has(isoDate(d))) d.setDate(d.getDate() - 1);
+    return isoDate(d);
+  },
+  list() {
+    const td = today(), sig = Store.rev + '|' + td;
+    if (this.cache.sig === sig) return this.cache.list;
+    const day = this.on(); let list = null;
+    if (day) {
+      const hol = new Set(listOf('Holiday').map(r => String(r.value).slice(0, 10)));
+      const sal = Store.data.Transactions.filter(t => t.category === 'Salary' && t.type === 'income' && t.date);
+      const ds = Store.data.Transactions.map(t => t.date).filter(Boolean).sort(), hi = [ds[ds.length - 1] || td, td].sort()[1];
+      const s = [];
+      for (let mk = addMonths(monthKey(ds[0] || td), -1), end = addMonths(monthKey(hi), 2); mk <= end; mk = addMonths(mk, 1)) {
+        const pred = this.payDate(mk, day, hol);
+        const near = sal.filter(t => Math.abs(dayDiff(t.date, pred)) <= 12).sort((a, b) => Math.abs(dayDiff(a.date, pred)) - Math.abs(dayDiff(b.date, pred)))[0];
+        s.push(near ? { start: String(near.periodStart || near.date).slice(0, 10), end: String(near.periodEnd || '').slice(0, 10), actual: true } : { start: pred });
+      }
+      // a salary's "covers to" date fixes when the next cycle starts, unless the next salary is already recorded
+      for (let i = 0; i < s.length - 1; i++) if (s[i].end && !s[i + 1].actual) s[i + 1].start = addDays(s[i].end, 1);
+      list = s.filter((c, i) => !i || c.start > s[i - 1].start).map(c => ({ start: c.start, key: monthKey(addDays(c.start, 15)) }));
+    }
+    this.cache = { sig, list }; return list;
+  },
+  /** the month (YYYY-MM) a date belongs to: its pay cycle, or its calendar month */
+  key(date) {
+    const L = this.list(); if (!L || !date || date < L[0].start) return monthKey(date || today());
+    let lo = 0, hi = L.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; L[m].start <= date ? (lo = m) : (hi = m - 1); }
+    return L[lo].key;
+  },
+  range(mk) {
+    const L = this.list(), i = L ? L.findIndex(c => c.key === mk) : -1;
+    if (i < 0 || i === L.length - 1) return { start: mk + '-01', end: `${mk}-${pad(daysIn(mk))}` };
+    return { start: L[i].start, end: addDays(L[i + 1].start, -1) };
+  },
+  days(mk) { const r = this.range(mk); return dayDiff(r.end, r.start) + 1; },
+  dayOf(date = today()) { return dayDiff(date, this.range(this.key(date)).start) + 1; },
+  /** "24 Dec – 24 Jan" in pay-cycle mode, '' otherwise */
+  label(mk) { if (!this.list()) return ''; const r = this.range(mk), f = d => new Date(d + 'T00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    return `${f(r.start)} – ${f(r.end)}`; },
+};
+const periodKey = d => Cycle.key(d);
+
 /** Month an income counts for. With Settings salary.forNextMonth = true, a salary received on or after
     salary.salaryDay pays for the next month (e.g. salary on 24 Nov = December's income). */
 function incomeMonth(t) {
-  const mk = monthKey(t.date); if (t.category !== 'Salary') return mk;
+  const mk = periodKey(t.date); if (t.category !== 'Salary' || Cycle.on()) return mk;
   const p = Store.group('salary', { forNextMonth: false, salaryDay: 0 });
   return p.forNextMonth === true && p.salaryDay && Number(t.date.slice(8, 10)) >= p.salaryDay ? addMonths(mk, 1) : mk;
 }
@@ -41,13 +97,13 @@ const salaryFor = m => Store.data.Transactions.some(t => t.category === 'Salary'
 const Analytics = {
   tx() { return Store.data.Transactions; },
   isSpend(t) { return t.type === 'expense' && !NON_SPEND.has(t.category); },
-  curMonth() { return monthKey(today()); },
+  curMonth() { return periodKey(today()); },
 
   monthStats(mk) {
     const r = { spend: 0, income: 0, invest: 0, count: 0, byCat: {} };
     for (const t of this.tx()) {
       if (t.type === 'income' && !NOT_INCOME.has(t.category)) { if (incomeMonth(t) === mk) r.income += t.amount; continue; }
-      if (monthKey(t.date) !== mk) continue;
+      if (periodKey(t.date) !== mk) continue;
       if (this.isSpend(t)) { r.spend += t.amount; r.count++; r.byCat[t.category] = (r.byCat[t.category] || 0) + t.amount; }
       else if (t.type === 'income' && !NOT_INCOME.has(t.category)) r.income += t.amount;
       else if (t.category === 'Investments') r.invest += t.amount;
@@ -58,7 +114,7 @@ const Analytics = {
     const cur = this.curMonth();
     return Array.from({ length: n }, (_, i) => addMonths(cur, i - n + 1)).map(m => ({ month: m, ...this.monthStats(m) }));
   },
-  firstMonth() { const d = this.tx().map(t => t.date).sort()[0]; return d ? monthKey(d) : this.curMonth(); },
+  firstMonth() { const d = this.tx().map(t => t.date).sort()[0]; return d ? periodKey(d) : this.curMonth(); },
   completeMonths(n = 12) { // finished months that have data
     const first = this.firstMonth();
     return this.months(n + 1).slice(0, -1).filter(m => m.month >= first);
@@ -93,16 +149,16 @@ const Analytics = {
     }).sort((x, y) => y.forecast - x.forecast);
   },
   monthEndProjection() {
-    const mk = this.curMonth(), day = new Date().getDate(), dim = daysIn(mk);
+    const mk = this.curMonth(), day = Math.max(1, Cycle.dayOf()), dim = Math.max(day, Cycle.days(mk));
     const spent = this.monthStats(mk).spend;
     const hist = this.completeMonths(3);
-    const histDaily = hist.length ? mean(hist.map(m => m.spend / daysIn(m.month))) : spent / day;
+    const histDaily = hist.length ? mean(hist.map(m => m.spend / Cycle.days(m.month))) : spent / day;
     const wgt = day / dim, rate = wgt * (spent / day) + (1 - wgt) * histDaily;
     return { spent, projected: spent + rate * (dim - day), day, dim, dailyRate: spent / day };
   },
   dailyCumulative(mk) {
-    const days = daysIn(mk), arr = new Array(days).fill(0);
-    for (const t of this.tx()) if (monthKey(t.date) === mk && this.isSpend(t)) arr[Number(t.date.slice(8, 10)) - 1] += t.amount;
+    const days = Cycle.days(mk), start = Cycle.range(mk).start, arr = new Array(days).fill(0);
+    for (const t of this.tx()) if (periodKey(t.date) === mk && this.isSpend(t)) { const i = dayDiff(t.date, start); if (i >= 0 && i < days) arr[i] += t.amount; }
     let c = 0; return arr.map(v => (c += v));
   },
   anomalies() {
@@ -123,7 +179,7 @@ const Analytics = {
     const g = {};
     for (const t of this.tx()) { if (t.type !== 'expense') continue; const k = this.merchant(t.description); if (k) (g[k] ||= []).push(t); }
     return Object.entries(g).map(([k, ts]) => {
-      const months = new Set(ts.map(t => monthKey(t.date))), amts = ts.map(t => t.amount), m = mean(amts);
+      const months = new Set(ts.map(t => periodKey(t.date))), amts = ts.map(t => t.amount), m = mean(amts);
       return { name: k, months: months.size, avg: m, cv: m ? std(amts) / m : 1, last: ts.map(t => t.date).sort().pop(), category: ts[0].category };
     }).filter(r => r.months >= 3 && r.cv < 0.25)
       .filter(r => r.last >= isoDate(new Date(Date.now() - 45 * 864e5)))
@@ -152,12 +208,12 @@ const Analytics = {
     const mk = this.curMonth();
     return Store.data.Banks.filter(this.isCard).map(b => {
       const due = this.nextDate(b.dueDay), days = due ? Math.round((new Date(due + 'T00:00') - new Date(today() + 'T00:00')) / 864e5) : null;
-      const spent = sum(this.tx().filter(t => t.account === b.name && this.isSpend(t) && monthKey(t.date) === mk).map(t => t.amount));
+      const spent = sum(this.tx().filter(t => t.account === b.name && this.isSpend(t) && periodKey(t.date) === mk).map(t => t.amount));
       return { ...b, owed: Math.abs(b.balance), util: b.limit ? Math.abs(b.balance) / b.limit : 0, due, days, spent };
     });
   },
   byAccount(mk) {
-    const r = {}; for (const t of this.tx()) if (this.isSpend(t) && monthKey(t.date) === mk) r[t.account || 'Unknown'] = (r[t.account || 'Unknown'] || 0) + t.amount;
+    const r = {}; for (const t of this.tx()) if (this.isSpend(t) && periodKey(t.date) === mk) r[t.account || 'Unknown'] = (r[t.account || 'Unknown'] || 0) + t.amount;
     return Object.entries(r).sort((a, b) => b[1] - a[1]);
   },
   /** Emergency fund = the chosen account's balance (Settings), else all cash. */

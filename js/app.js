@@ -140,16 +140,16 @@ const Views = {
 
   transactions() {
     const q = new URLSearchParams(location.hash.split('?')[1] || ''), F = window._txf ||= { q: '', month: '', cat: '', type: '' };
-    const months = [...new Set(Store.data.Transactions.map(t => monthKey(t.date)))].sort().reverse();
+    const months = [...new Set(Store.data.Transactions.map(t => periodKey(t.date)))].sort().reverse();
     if (q.get('cat')) { F.cat = q.get('cat'); F.month = ''; history.replaceState(null, '', '#/transactions'); }
-    const list = Store.data.Transactions.filter(t => (!F.month || monthKey(t.date) === F.month) && (!F.cat || t.category === F.cat) && (!F.type || t.type === F.type)
+    const list = Store.data.Transactions.filter(t => (!F.month || periodKey(t.date) === F.month) && (!F.cat || t.category === F.cat) && (!F.type || t.type === F.type)
       && (!F.q || (t.description + ' ' + t.notes + ' ' + t.category).toLowerCase().includes(F.q.toLowerCase()))).sort(F.sort === 'date' ? (a, b) => b.date.localeCompare(a.date) || addedAt(b) - addedAt(a) : (a, b) => addedAt(b) - addedAt(a) || b.date.localeCompare(a.date));
     const out = sum(list.filter(t => t.type === 'expense').map(t => t.amount)), inc = sum(list.filter(t => t.type === 'income').map(t => t.amount));
     let html = '', last = '';
     for (const t of list.slice(0, 500)) { if (t.date !== last) { html += `<div class="tx-group">${fmtDay(t.date)}</div>`; last = t.date; } html += txRow(t); }
     return `<div class="panel"><div class="row">
         <label>Search<input id="f-q" type="search" value="${esc(F.q)}" placeholder="merchant, note…"></label>
-        <label>Month<select id="f-month"><option value="">All</option>${months.map(m => `<option ${m === F.month ? 'selected' : ''} value="${m}">${fmtMonth(m)}</option>`).join('')}</select></label>
+        <label>Month<select id="f-month"><option value="">All</option>${months.map(m => `<option ${m === F.month ? 'selected' : ''} value="${m}">${fmtMonth(m)}${Cycle.label(m) ? ' · ' + Cycle.label(m) : ''}</option>`).join('')}</select></label>
         <label>Category<select id="f-cat"><option value="">All</option>${[...allCats(), ...INCOME_CATEGORIES].filter((v, i, a) => a.indexOf(v) === i).map(c => `<option ${c === F.cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
         <label>Type<select id="f-type"><option value="">All</option><option value="expense" ${F.type === 'expense' ? 'selected' : ''}>Expense</option><option value="income" ${F.type === 'income' ? 'selected' : ''}>Income</option></select></label>
         <label>Sort<select id="f-sort"><option value="added">Recently added</option><option value="date" ${F.sort === 'date' ? 'selected' : ''}>By date</option></select></label>
@@ -341,7 +341,7 @@ const After = {
     };
   },
   insights() {
-    const mk = Analytics.curMonth(), cur = Analytics.dailyCumulative(mk), prev = Analytics.dailyCumulative(addMonths(mk, -1)), day = new Date().getDate();
+    const mk = Analytics.curMonth(), cur = Analytics.dailyCumulative(mk), prev = Analytics.dailyCumulative(addMonths(mk, -1)), day = Cycle.dayOf();
     const len = Math.max(cur.length, prev.length);
     chart('c-cum', { type: 'line', data: { labels: Array.from({ length: len }, (_, i) => i + 1), datasets: [
       { label: 'This month', data: cur.slice(0, day), borderColor: '#00ff41', backgroundColor: 'rgba(0,255,65,.08)', fill: true, borderWidth: 2, pointRadius: 0, tension: .2 },

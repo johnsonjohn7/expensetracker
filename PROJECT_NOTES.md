@@ -77,6 +77,7 @@ It works on the laptop and on a phone on the same Wi-Fi, and both save to the sa
   - `Learned rule`: value = category, detail = merchant
 - **Settings sheet** has one row per field: `salary.*`, `gold.*`, `currency`, `emergencyAcc`.
 - `salary.forNextMonth = true`: a salary received on or after `salary.salaryDay` counts as next month's income.
+- Pay cycles: `cycle.mode = salary` (with `salary.salaryDay`) makes `Cycle` in analytics.js group by pay cycle. The cycle start is the recorded salary within ±12 days of the expected date. Otherwise it is the expected date, moved earlier past Sat/Sun and `Holiday` list rows. A cycle's key is the month of start + 15 days. A salary's `periodStart`/`periodEnd` override it. `periodKey(date)` replaces `monthKey` for stats. Bills, loans and net worth stay on calendar months.
 - A file without a Lists sheet is filled from `templates/expenses-template.xlsx`. Old JSON settings are converted automatically.
 - Sheets and columns the app doesn't know are kept when saving. An outdated page reloads instead of saving.
 
