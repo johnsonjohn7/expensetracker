@@ -100,7 +100,14 @@ def pin_ok(pin):
     rec = pin_record()
     if not rec:
         return pin == DEFAULT_PIN
+    if "hash" not in rec:
+        return False
     return hmac.compare_digest(pin_hash(pin, rec["salt"]), rec["hash"])
+
+
+def pin_off():
+    """PIN lock switched off in Profile: no PIN screen, files stored without a password."""
+    return bool((pin_record() or {}).get("off"))
 
 
 def is_encrypted(data):
@@ -243,6 +250,8 @@ class Handler(SimpleHTTPRequestHandler):
             sys.stderr.write(time.strftime("%H:%M:%S ") + "saved data/expenses.xlsx\n")
 
     def session_ok(self):
+        if pin_off():
+            return True
         tok = self.headers.get("X-Session", "")
         if tok and hmac.compare_digest(tok, ADMIN_TOKEN) and self.client_address[0] in ("127.0.0.1", "::1"):
             return _auth["pin"] is not None
@@ -293,7 +302,7 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception as e:
             return self.json(502, {"error": str(e)[:200]})
         if path == "/api/lock":
-            return self.json(200, {"locked": not self.session_ok(), "isDefault": pin_record() is None, "canEncrypt": CAN_ENCRYPT,
+            return self.json(200, {"locked": not self.session_ok(), "enabled": not pin_off(), "isDefault": pin_record() is None, "canEncrypt": CAN_ENCRYPT,
                                    "encrypted": os.path.exists(DATA_FILE) and is_encrypted(open(DATA_FILE, "rb").read(8))})
         if path in ("/api/meta", "/api/data") and not self.session_ok():
             return self.locked()
@@ -331,6 +340,10 @@ class Handler(SimpleHTTPRequestHandler):
             return self.change_pin()
         if path == "/api/recover":
             return self.recover()
+        if path == "/api/pin/disable":
+            return self.disable_pin()
+        if path == "/api/pin/enable":
+            return self.enable_pin()
         if path != "/api/data":
             return self.json(404, {"error": "not found"})
         if not self.session_ok():
@@ -407,6 +420,8 @@ class Handler(SimpleHTTPRequestHandler):
         return self.json(200, {"token": tok, "recovery": code, "isDefault": False})
 
     def unlock(self):
+        if pin_off():
+            return self.json(200, {"token": "", "isDefault": False, "off": True})
         if self.throttled():
             return self.json(429, {"error": f"Too many wrong PINs. Try again in {self.throttled()} seconds."})
         pin = str(self.body_json().get("pin", ""))
@@ -417,6 +432,41 @@ class Handler(SimpleHTTPRequestHandler):
         if first and CAN_ENCRYPT:  # protect the file (and plain backups) with the PIN
             reencrypt_all(pin, pin)
         return self.json(200, {"token": tok, "isDefault": pin_record() is None, "encrypted": CAN_ENCRYPT})
+
+    def disable_pin(self):
+        """Profile -> PIN lock off: needs the current PIN; removes the password from the file and backups."""
+        if pin_off():
+            return self.json(200, {"ok": True})
+        if not self.session_ok():
+            return self.locked()
+        if self.throttled():
+            return self.json(429, {"error": f"Too many wrong tries. Try again in {self.throttled()} seconds."})
+        pin = str(self.body_json().get("pin", ""))
+        if not pin_ok(pin):
+            return self.failed("PIN")
+        reencrypt_all(pin, None)
+        tmp = PIN_FILE + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump({"off": True, "changed": time.strftime("%Y-%m-%d %H:%M")}, f)
+        os.replace(tmp, PIN_FILE)
+        with _auth_lock:
+            _auth["pin"] = None
+            _auth["sessions"].clear()
+        print(time.strftime("%H:%M:%S ") + "PIN lock switched off", flush=True)
+        return self.json(200, {"ok": True, "mtime": mtime()})
+
+    def enable_pin(self):
+        """Profile -> PIN lock on: set a new PIN, protect the file and backups, return a session and recovery code."""
+        if not pin_off():
+            return self.json(400, {"error": "The PIN lock is already on"})
+        new = str(self.body_json().get("new", ""))
+        if not re.fullmatch(r"\d{4,8}", new) or new == DEFAULT_PIN:
+            return self.json(400, {"error": "The PIN must be 4 to 8 digits, not 0000"})
+        reencrypt_all(None, new)
+        code = save_pin(new)
+        tok = self.start_session(new)
+        print(time.strftime("%H:%M:%S ") + "PIN lock switched on", flush=True)
+        return self.json(200, {"ok": True, "token": tok, "recovery": code, "mtime": mtime()})
 
     def change_pin(self):
         if not self.session_ok():
@@ -506,7 +556,7 @@ if __name__ == "__main__":
         f.write(ADMIN_TOKEN)
     os.chmod(ADMIN_FILE, 0o600)
     print(f"\n  Matrix Expense Tracker running\n  Data file : {DATA_FILE}")
-    print("  PIN lock  : on" + ("" if pin_record() else " (first time: PIN 0000, change it in Settings)")
+    print("  PIN lock  : " + ("off (turn it on in Profile)" if pin_off() else "on" + ("" if pin_record() else " (first time: PIN 0000, change it in Settings)"))
           + ("" if CAN_ENCRYPT else "\n  !! The xlsx is NOT password protected: run  pip3 install --user msoffcrypto-tool"))
     print(f"  Laptop    : http://localhost:{PORT}")
     ip = lan_ip()

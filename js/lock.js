@@ -3,7 +3,7 @@
    Settings sheet: security.autoLockMin = minutes in the background before the app locks itself (default 5). */
 const Lock = {
   token: sessionStorage.getItem('et_session') || '',
-  booted: false, hiddenAt: 0, showing: false,
+  booted: false, hiddenAt: 0, showing: false, enabled: true,
 
   setToken(t) { this.token = t || ''; t ? sessionStorage.setItem('et_session', t) : sessionStorage.removeItem('et_session'); },
   async status() { const r = await fetch('api/lock', { cache: 'no-store' }); return r.json(); },
@@ -12,11 +12,13 @@ const Lock = {
   async gate(boot) {
     this.boot = boot;
     let st = null; try { st = await this.status(); } catch {}
+    if (st) this.enabled = st.enabled !== false;
     if (st && !st.locked) return this.open();
     this.show(st);
   },
   open() {
     document.body.classList.remove('locked'); $('#lock')?.remove(); this.showing = false;
+    $('#btn-lock')?.classList.toggle('hidden', !this.enabled);
     if (!this.booted) { this.booted = true; this.boot(); }
     else FileStore.load().then(render);
   },
@@ -120,7 +122,7 @@ const Lock = {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { Lock.hiddenAt = Date.now(); return; }
     const min = Number(Store.get('security.autoLockMin', 5)) || 0;
-    if (Lock.booted && !Lock.showing && min > 0 && Lock.hiddenAt && Date.now() - Lock.hiddenAt > min * 60000) Lock.lockNow();
+    if (Lock.booted && Lock.enabled && !Lock.showing && min > 0 && Lock.hiddenAt && Date.now() - Lock.hiddenAt > min * 60000) Lock.lockNow();
   });
 })();
 
@@ -136,7 +138,56 @@ const Lock = {
     $('#pin-change').onclick = () => Lock.pinForm(false);
     $('#pin-lock').onclick = () => Lock.lockNow();
     $('#pin-auto').onchange = e => { Store.set('security.autoLockMin', String(Math.max(0, Math.min(240, +e.target.value || 0)))); UI.toast('Saved ✓'); };
-    Lock.status().then(s => { $('#pin-state').innerHTML = `${s.isDefault ? '<span class="warn">Still the default PIN 0000 - change it.</span> ' : 'Your own PIN is set. '}`
+    Lock.status().then(s => { if (s.enabled === false) { $('#pin-change').classList.add('hidden'); $('#pin-lock').classList.add('hidden'); $('#pin-state').innerHTML = '<span class="warn">PIN lock is off.</span> Turn it on in Profile.'; return; }
+      $('#pin-state').innerHTML = `${s.isDefault ? '<span class="warn">Still the default PIN 0000 - change it.</span> ' : 'Your own PIN is set. '}`
       + (s.encrypted ? 'data/expenses.xlsx and its backups are password protected with the PIN (Excel asks for it).' : s.canEncrypt ? 'The Excel file is protected after the next unlock.' : '<span class="warn">The Excel file itself is not encrypted: install msoffcrypto-tool on the Mac.</span>'); }).catch(() => {});
   };
 })();
+
+/* Profile: switch the PIN lock on or off */
+(() => {
+  const view = Views.profile, after = After.profile || (() => {});
+  Views.profile = () => `<div class="panel"><div class="panel-h"><h3>${icon('lock')}PIN lock</h3>
+      <label class="switch"><input type="checkbox" id="pin-toggle" ${Lock.enabled ? 'checked' : ''} aria-label="PIN lock"><span></span><b id="pin-onoff">${Lock.enabled ? 'On' : 'Off'}</b></label></div>
+      <p class="small muted">${Lock.enabled ? 'The site asks for your PIN, and data/expenses.xlsx and its backups are password protected with it.'
+        : '<span class="warn">Off:</span> anyone on your Wi-Fi can open the site, and the Excel file has no password.'}</p></div>` + view();
+  After.profile = () => {
+    after();
+    const t = $('#pin-toggle'); if (!t) return;
+    t.onchange = () => { t.checked = Lock.enabled; Lock.enabled ? Lock.offForm() : Lock.onForm(); };
+  };
+})();
+Object.assign(Lock, {
+  offForm() {
+    UI.modal(`<form id="pof"><div class="modal-h"><h3>Turn off the PIN lock?</h3><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></div>
+      <p class="small warn">Anyone on your Wi-Fi will be able to open your data, and the password is removed from data/expenses.xlsx and its backups.</p>
+      <label>Current PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" required autofocus></label>
+      <div id="po-err" class="small bad" role="alert"></div>
+      <button class="btn block pay-due">${icon('lock')}Turn off</button></form>`, d => {
+      const f = $('#pof', d);
+      f.onsubmit = async e => { e.preventDefault();
+        try { const r = await fetch('api/pin/disable', { method: 'POST', body: JSON.stringify({ pin: f.pin.value }) }), j = await r.json();
+          if (!r.ok) return ($('#po-err', f).textContent = j.error || 'Could not turn it off');
+          if (j.mtime) FileStore.setMtime(j.mtime);
+          this.enabled = false; this.setToken(''); $('#btn-lock')?.classList.add('hidden'); UI.close(); render(); UI.toast('PIN lock is off');
+        } catch { $('#po-err', f).textContent = "Can't reach the server"; } };
+    });
+  },
+  onForm() {
+    UI.modal(`<form id="ponf"><div class="modal-h"><h3>Turn on the PIN lock</h3><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></div>
+      <p class="small muted">Choose a PIN. It also becomes the password of data/expenses.xlsx and its backups in Excel.</p>
+      <div class="row"><label>New PIN (4-8 digits)<input name="new" type="password" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" required autofocus></label>
+        <label>New PIN again<input name="new2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" required></label></div>
+      <div id="pon-err" class="small bad" role="alert"></div>
+      <button class="btn primary block">${icon('lock')}Turn on</button></form>`, d => {
+      const f = $('#ponf', d);
+      f.onsubmit = async e => { e.preventDefault(); const E = $('#pon-err', f);
+        if (f.new.value !== f.new2.value) return (E.textContent = "The PINs don't match");
+        try { const r = await fetch('api/pin/enable', { method: 'POST', body: JSON.stringify({ new: f.new.value }) }), j = await r.json();
+          if (!r.ok) return (E.textContent = j.error || 'Could not turn it on');
+          if (j.mtime) FileStore.setMtime(j.mtime);
+          this.enabled = true; this.setToken(j.token); $('#btn-lock')?.classList.remove('hidden'); UI.close(); render(); this.showCode(j.recovery);
+        } catch { E.textContent = "Can't reach the server"; } };
+    });
+  },
+});

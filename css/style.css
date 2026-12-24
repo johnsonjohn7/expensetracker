@@ -198,3 +198,8 @@ body.locked #shell,body.locked #bottom-nav,body.locked #fab,body.locked #modal{d
 .lock-card input{margin:6px 0}
 .linkish{background:none;border:0;color:var(--g2);text-decoration:underline;cursor:pointer;margin-top:10px}
 .recovery{font:700 1.5rem var(--mono);text-align:center;letter-spacing:.12em;color:var(--g1);border:1px dashed var(--g3);border-radius:10px;padding:14px;margin:10px 0;user-select:all}
+.switch{display:inline-flex;align-items:center;gap:8px;cursor:pointer;margin:0}.switch input{position:absolute;opacity:0;width:1px;height:1px}
+.switch span{width:44px;height:24px;border-radius:12px;background:var(--g5);border:1px solid var(--g4);position:relative;transition:.2s}
+.switch span::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:var(--muted);transition:.2s}
+.switch input:checked+span{background:rgba(0,255,65,.25);border-color:var(--g2)}.switch input:checked+span::after{left:22px;background:var(--g1)}
+.switch input:focus-visible+span{outline:2px solid var(--g1);outline-offset:2px}
