@@ -103,3 +103,7 @@ It works on the laptop and on a phone on the same Wi-Fi, and both save to the sa
   - `gift`: they spent on me and nothing is owed. Only the Debts row is saved, with sign 0 and its category. It has no transaction, isn't spending, and doesn't touch net worth. It shows as "Spent on me" per person.
 - Balance per person = sum of sign × amount. Positive means I owe them. Net worth counts what I owe as debt and what I'm owed as an asset.
 - Deleting an entry removes its transaction and reverses the balance change.
+
+## Profile (js/profile.js)
+- The Profile sheet holds id, section, field, value and notes. The page saves as you type; Add field adds custom fields.
+- Suggested fields come from Lists rows `Profile field` (value = field name, detail = section). A suggested field gets its own Profile row only once it has a value.

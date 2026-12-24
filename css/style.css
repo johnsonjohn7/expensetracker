@@ -174,3 +174,6 @@ dialog::backdrop{background:rgba(0,0,0,.7)}
 
 /* disabled transaction: first tap on delete */
 .tx.off .desc,.tx.off .amt{text-decoration:line-through;opacity:.55}.tx.off .av{opacity:.4}.icon-btn.del-final{color:var(--bad)}
+
+/* profile */
+.prof-row{padding:6px 4px}.prof-in{margin:2px 0 0;width:100%;min-height:36px}

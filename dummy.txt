@@ -73,6 +73,9 @@ Only do this on a home network you trust: there's no password.
                     expense and as money you owe them. Settle up records paying back (or being paid back)
                     from an account. Stored in the Debts sheet. Counts in net worth.
                     "Treated me / gift" only keeps a record of what someone spent on you (nothing to repay).
+13. Profile      -> Your personal and work details for reference (Profile sheet). Suggested fields come
+                    from the Lists sheet ('Profile field'); add your own with Add field. Don't store
+                    passwords, PINs or card numbers: the file isn't encrypted.
 
 Optional: free AI advice
 ------------------------
