@@ -7,32 +7,94 @@
    For Ask, also the last 12 months of transactions, bills, loans, balances, budgets, goals, holdings and
    friends' balances. The Profile sheet, the PIN and settings are never sent. */
 const QuickAdd = {
-  hist: [],
+  chat: [], // { me: text } | { bot: text } | { entry, state: 'new'|'saved'|'dropped' } | { err: text }; kept until reload or New chat
+  busy: false,
   on() { return !!Store.pref('geminiKey', ''); },
-  isQuestion(q) { return /\?\s*$/.test(q) || /^(what|which|who|whom|when|where|why|how|list|show|tell|give|find|compare|summari[sz]e|explain|analy[sz]e|total|sum|count|is|are|am|was|were|did|do|does|can|could|should|will|would|have|has|any|top|biggest|largest|highest|lowest|average|suggest|advise|help)\b/i.test(q.trim()); },
+  isQuestion(q) { return /\?\s*$/.test(q) || /^(hi|hello|hey|thanks|thank you|what|which|who|whom|when|where|why|how|list|show|tell|give|find|compare|summari[sz]e|explain|analy[sz]e|total|sum|count|is|are|am|was|were|did|do|does|can|could|should|will|would|have|has|any|top|biggest|largest|highest|lowest|average|suggest|advise|help)\b/i.test(q.trim()); },
+  /** last question/answer pairs, for follow-ups */
+  hist() { const out = []; for (let i = 1; i < this.chat.length; i++) if (this.chat[i].bot && this.chat[i - 1].me) out.push({ q: this.chat[i - 1].me, a: this.chat[i].bot }); return out.slice(-6); },
   open() {
-    closeMenu(); this.hist = [];
-    UI.modal(`<form id="qaf" class="qa"><div class="modal-h"><h3>${icon('spark')}AI: add or ask</h3><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></div>
-      <div id="qa-out" class="ai-out qa-out hidden"></div>
-      <textarea name="q" rows="3" required placeholder="Add: Sandheep paid 15k for Sylvia payback on 20 Nov · petrol 500 from ICICI · paste a bank SMS&#10;Ask: what spending was unwanted last month? · list the repeated EMIs"></textarea>
-      <div id="qa-msg" class="small muted">Add opens the filled form for you to check. Ask answers from your data. Esc to close.</div>
-      <button class="btn primary block">${icon('check')}Submit</button></form>`, d => {
-      d.classList.add('mini'); d.addEventListener('close', () => d.classList.remove('mini'), { once: true });
-      const f = $('#qaf', d), msg = $('#qa-msg', d), out = $('#qa-out', d), btn = $('button.primary', f); setTimeout(() => f.q.focus(), 50);
+    closeMenu();
+    UI.modal(`<div class="chat-h"><h3>${icon('spark')}AI assistant</h3><button type="button" class="btn sm ghost" id="qa-new">New chat</button><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></div>
+      <div id="qa-log" class="chat-log" aria-live="polite"></div>
+      <form id="qaf" class="chat-in"><textarea name="q" rows="1" placeholder="Ask about your money, or type an expense to add…" aria-label="Message"></textarea>
+        <button class="chat-send" aria-label="Send">${icon('send')}</button></form>`, d => {
+      d.classList.add('chat'); d.addEventListener('close', () => d.classList.remove('chat'), { once: true });
+      const f = $('#qaf', d), grow = () => { f.q.style.height = 'auto'; f.q.style.height = Math.min(f.q.scrollHeight, 120) + 'px'; };
+      f.q.oninput = grow; setTimeout(() => f.q.focus(), 50);
       f.q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); f.requestSubmit(); } };
-      f.onsubmit = async e => { e.preventDefault(); const q = f.q.value.trim(); if (!q || btn.disabled) return;
-        btn.disabled = true; msg.className = 'small muted'; msg.textContent = 'Thinking…';
-        try {
-          // a question (or a follow-up without any amount in it) goes straight to Ask; anything else is tried as an entry first
-          const direct = this.isQuestion(q) || (this.hist.length && !/\d/.test(q)), r = direct ? null : await this.ask(q);
-          if (r && r.action !== 'question') { d.classList.remove('mini'); return this.fill(r); }
-          const a = await this.answer(q); this.hist.push({ q, a }); if (this.hist.length > 6) this.hist.shift();
-          d.classList.remove('mini'); out.classList.remove('hidden');
-          out.innerHTML = this.hist.map(h => `<div class="qa-q">${esc(h.q)}</div><div class="qa-a">${this.fmt(h.a)}</div>`).join('');
-          out.scrollTop = out.scrollHeight; f.q.value = ''; msg.textContent = 'Ask a follow-up, or type an entry to add. Esc to close.';
-        } catch (err) { msg.className = 'small bad'; msg.textContent = 'Could not do that: ' + err.message; }
-        btn.disabled = false; f.q.focus(); };
+      f.onsubmit = e => { e.preventDefault(); const q = f.q.value.trim(); if (!q || this.busy) return; f.q.value = ''; grow(); this.send(q); };
+      $('#qa-new', d).onclick = () => { if (this.busy) return; this.chat = []; this.draw(); f.q.focus(); };
+      this.draw();
     });
+  },
+  async send(q) {
+    this.chat.push({ me: q }); this.busy = true; this.draw();
+    try {
+      // a question (or a follow-up without any amount in it) goes straight to Ask; anything else is tried as an entry first
+      const direct = this.isQuestion(q) || (this.hist().length && !/\d/.test(q)), r = direct ? null : await this.ask(q);
+      if (r && r.action !== 'question') this.chat.push({ entry: this.norm(r), state: 'new' });
+      else this.chat.push({ bot: await this.answer(q) });
+    } catch (err) { this.chat.push({ err: 'Could not do that: ' + err.message }); }
+    this.busy = false; this.draw();
+  },
+  draw() {
+    const log = $('#qa-log'); if (!log) return;
+    const tips = ['What spending was unwanted last month?', 'List the repeated EMIs', 'List spends over 20k this month', 'Petrol 500 from ICICI'];
+    log.innerHTML = (this.chat.length ? '' : `<div class="msg bot">Hi! Ask me anything about your money, or tell me what you spent and I'll fill it in for you.<div class="chips chat-tips">${tips.map(t => `<button type="button" class="chip" data-tip="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>`)
+      + this.chat.map((m, i) => m.me ? `<div class="msg me">${esc(m.me)}</div>`
+        : m.bot ? `<div class="msg bot">${this.fmt(m.bot)}</div>`
+        : m.err ? `<div class="msg bot bad">${esc(m.err)}</div>` : this.card(m, i)).join('')
+      + (this.busy ? '<div class="msg bot typing" aria-label="Thinking"><i></i><i></i><i></i></div>' : '');
+    $$('[data-tip]', log).forEach(b => b.onclick = () => !this.busy && this.send(b.dataset.tip));
+    $$('[data-save]', log).forEach(b => b.onclick = () => this.save(+b.dataset.save));
+    $$('[data-edit]', log).forEach(b => b.onclick = () => { const m = this.chat[+b.dataset.edit]; m.state = 'dropped'; m.note = 'Opened in the form'; UI.close(); this.fill(m.entry); });
+    $$('[data-drop]', log).forEach(b => b.onclick = () => { const m = this.chat[+b.dataset.drop]; m.state = 'dropped'; m.note = 'Not saved'; this.draw(); });
+    log.scrollTop = log.scrollHeight;
+  },
+  /** tidy the AI's entry: real account / person / category names, a valid date */
+  norm(o) {
+    const accs = ['Cash', ...Store.data.Banks.map(b => b.name)], acc = n => accs.find(a => a.toLowerCase() === String(n || '').toLowerCase()) || '';
+    const e = { action: ['income', 'transfer', 'friend'].includes(o.action) ? o.action : 'expense', amount: Math.abs(+o.amount) || 0,
+      date: /^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? o.date : today(), description: o.description || '', account: acc(o.account), toAccount: acc(o.toAccount) };
+    if (e.action === 'friend') { if (!o.person) e.action = 'expense'; else {
+      e.person = People.names().find(n => n.toLowerCase() === o.person.toLowerCase()) || o.person; e.kind = DEBT_KINDS[o.kind] ? o.kind : 'paid'; } }
+    const cats = e.action === 'income' ? INCOME_CATEGORIES : allCats();
+    e.category = cats.includes(o.category) ? o.category : categorize(e.description, e.action === 'income' ? 'income' : 'expense');
+    if ((e.action === 'expense' || e.action === 'income') && !e.account) e.account = Store.get('lastAccount', '') || 'Cash';
+    return e;
+  },
+  /** what is still needed before the card can be saved directly */
+  missing(e) {
+    if (!(e.amount > 0)) return 'the amount';
+    if (e.action === 'transfer') return !e.account || !e.toAccount || e.account === e.toAccount ? 'the two accounts' : '';
+    if (e.action === 'friend' && !['paid', 'gift'].includes(e.kind) && !e.account) return 'the account';
+    return '';
+  },
+  card(m, i) {
+    const e = m.entry, row = (k, v) => v ? `<div><span>${k}</span><b>${esc(String(v))}</b></div>` : '';
+    const title = e.action === 'friend' ? DEBT_KINDS[e.kind].txt(e.person) : e.action === 'transfer' ? 'Transfer' : e.action === 'income' ? 'Income' : 'Expense';
+    const need = this.missing(e), noAcc = e.action === 'friend' && ['paid', 'gift'].includes(e.kind);
+    const acts = m.state === 'saved' ? `<div class="small pos">${icon('check')}Saved</div>`
+      : m.state === 'dropped' ? `<div class="small muted">${esc(m.note || 'Not saved')}</div>`
+      : `${need ? `<div class="small warn">Add ${need} in the form.</div>` : ''}<div class="card-acts">${need ? '' : `<button type="button" class="btn sm primary" data-save="${i}">${icon('check')}Save</button>`}<button type="button" class="btn sm" data-edit="${i}">${icon('edit')}Edit</button><button type="button" class="btn sm ghost" data-drop="${i}">Cancel</button></div>`;
+    return `<div class="msg bot"><div class="entry-card"><div class="ec-h">${esc(title)}<b>${money(e.amount)}</b></div>
+      ${row('What for', e.description)}${row('Date', fmtDay(e.date))}${row('Category', e.action === 'transfer' || (e.action === 'friend' && !noAcc) ? '' : e.category)}
+      ${e.action === 'transfer' ? row('From', e.account) + row('To', e.toAccount) : noAcc ? '' : row('Account', e.account)}
+      ${acts}</div></div>`;
+  },
+  /** save straight from the chat card, the same way the forms do */
+  save(i) {
+    const m = this.chat[i], e = m.entry; if (m.state !== 'new' || this.missing(e)) return;
+    if (e.action === 'friend') People.add({ kind: e.kind, person: e.person, amount: e.amount, date: e.date, description: e.description, category: e.category, account: e.account });
+    else if (e.action === 'transfer') moveMoney(e.account, e.toAccount, e.amount, e.date, e.description);
+    else {
+      const b = Store.data.Banks.find(x => x.name === e.account);
+      const rec = { id: uid(), date: e.date, description: e.description || e.category, category: e.category, amount: r2(e.amount), type: e.action, account: e.account,
+        method: b?.type === 'Credit Card' ? 'Credit Card' : e.account === 'Cash' ? 'Cash' : 'UPI', notes: '', source: 'manual-bal' };
+      applyBalance(rec, 1); Store.data.Transactions.push(rec); Store.set('lastAccount', rec.account);
+    }
+    m.state = 'saved'; Store.commit(); render(); this.draw();
   },
   fmt(txt) { return esc(txt).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^#+\s*(.*)$/gm, '<b>$1</b>').replace(/^\s*[*-]\s+/gm, '• '); },
   async gemini(contents, json) {
@@ -73,7 +135,7 @@ ${People.people().map(p => `${p.name}: ${p.bal}${p.gifts ? ` (gifts ${p.gifts})`
 
 ${this.context()}`;
     const contents = [{ role: 'user', parts: [{ text: sys }] }, { role: 'model', parts: [{ text: 'Understood. Ask me.' }] }];
-    for (const h of this.hist) contents.push({ role: 'user', parts: [{ text: h.q }] }, { role: 'model', parts: [{ text: h.a }] });
+    for (const h of this.hist()) contents.push({ role: 'user', parts: [{ text: h.q }] }, { role: 'model', parts: [{ text: h.a }] });
     contents.push({ role: 'user', parts: [{ text: q }] });
     return (await this.gemini(contents)).trim() || 'No answer.';
   },
@@ -93,6 +155,7 @@ Note: ${text}`;
   },
   /** Open the right form, filled in. Unknown names fall back to the form's own defaults. */
   fill(o) {
+    o = this.norm(o);
     const amount = Math.abs(+o.amount) || '', date = /^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? o.date : today();
     const acc = n => ['Cash', ...Store.data.Banks.map(b => b.name)].find(a => a.toLowerCase() === String(n || '').toLowerCase()) || '';
     if (o.action === 'friend' && o.person) {
@@ -112,6 +175,6 @@ const _qaNav = buildNav;
 buildNav = function () {
   _qaNav();
   const a = $('#side-foot-nav a[data-v="profile"]'); if (!a || !QuickAdd.on()) return;
-  a.insertAdjacentHTML('afterend', `<button type="button" class="qa-btn" id="qa-btn" aria-label="AI: add or ask" title="AI: add or ask">${icon('spark')}</button>`);
+  a.insertAdjacentHTML('afterend', `<button type="button" class="qa-btn" id="qa-btn" aria-label="AI assistant" title="AI assistant">${icon('spark')}</button>`);
   a.parentElement.classList.add('qa-row'); $('#qa-btn').onclick = () => QuickAdd.open();
 };
