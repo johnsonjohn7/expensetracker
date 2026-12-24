@@ -13,7 +13,7 @@ const DEBT_KINDS = {
 };
 
 const People = {
-  rows() { return Store.data.Debts; },
+  rows() { return Store.data.Debts || []; },
   signed(r) { return (DEBT_KINDS[r.kind]?.sign || 0) * (Number(r.amount) || 0); },
   /** [{ name, bal, rows }] sorted by size; bal > 0 = I owe them */
   people() {

@@ -22,10 +22,10 @@ const Store = {
 
   rev: 0, // bumped on every data change (lets derived caches like pay cycles know)
   loadLocal() {
-    this.rev++;
+    this.rev++; this.missing = [];
     try {
       const d = JSON.parse(localStorage.getItem('et_data') || '{}');
-      for (const k in SCHEMA) this.data[k] = Array.isArray(d[k]) ? d[k] : [];
+      for (const k in SCHEMA) { if (!Array.isArray(d[k])) this.missing.push(k); this.data[k] = Array.isArray(d[k]) ? d[k] : []; }
     } catch (e) { console.warn('local data unreadable', e); }
   },
   saveLocal() {
@@ -77,7 +77,9 @@ const FileStore = {
     if (r.status === 404) { await this.seedLists(); await this.save(true); return; }
     if (!r.ok) { UI.sync('err'); return; }
     const fileMtime = Number(r.headers.get('X-Mtime') || 0);
-    if (Store.dirty && this.mtime) { await this.save(); return; } // unsaved app edits: save (asks if the file also changed)
+    // unsaved app edits: save them only if the file is unchanged since this browser last synced and the local copy
+    // has every sheet (a copy made by an older version lacks new sheets). Otherwise load the file and keep the new local rows.
+    if (Store.dirty && this.mtime) { if (fileMtime === this.mtime && !Store.missing?.length) await this.save(); else await this.conflict(); Store.missing = []; return; }
     const before = this.mtime ? null : JSON.parse(JSON.stringify(Store.data)); // first time this browser meets the file
     this.readWorkbook(await r.arrayBuffer());
     this.setMtime(fileMtime); Store.dirty = false;
@@ -118,7 +120,7 @@ const FileStore = {
     return added;
   },
   readWorkbook(buf) {
-    this.rev++;
+    Store.rev++;
     const wb = XLSX.read(buf, { type: 'array' });
     this.unknownCols = [];
     this.extraSheets = wb.SheetNames.filter(n => !SCHEMA[n]).map(n => [n, wb.Sheets[n]]);
