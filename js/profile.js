@@ -20,7 +20,7 @@ const Profile = {
   },
 };
 
-VIEWS.splice(VIEWS.findIndex(v => v[0] === 'settings'), 0, ['profile', 'Profile', 'user']);
+VIEWS.push(['profile', 'Profile', 'user']); // last in the menu
 
 Views.profile = () => {
   const S = Profile.sections(), name = Profile.get('Name'), role = [Profile.get('Designation'), Profile.get('Company')].filter(Boolean).join(' · ');
