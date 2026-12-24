@@ -66,6 +66,10 @@ const Store = {
 
 const FileStore = {
   mtime: Number(localStorage.getItem('et_mtime') || 0), timer: null, queue: Promise.resolve(), online: false,
+  base: (() => { try { return JSON.parse(localStorage.getItem('et_base') || 'null'); } catch { return null; } })(),
+  /** remember the data as it is in the file now: the common ancestor for a three-way merge */
+  setBase() { this.base = JSON.parse(JSON.stringify(Store.data)); try { localStorage.setItem('et_base', JSON.stringify(this.base)); } catch {} },
+  keyOf(t) { return t === 'Budgets' ? o => o.category : t === 'Settings' ? o => o.key : t === 'Lists' ? o => o.list && `${o.list}|${o.value}|${o.detail}` : t === 'NetWorth' ? o => o.month : o => o.id; },
 
   /** Load data/expenses.xlsx. Creates it from the local cache when it does not exist yet. */
   async load() {
@@ -82,7 +86,7 @@ const FileStore = {
     if (Store.dirty && this.mtime) { if (fileMtime === this.mtime && !Store.missing?.length) await this.save(); else await this.conflict(); Store.missing = []; return; }
     const before = this.mtime ? null : JSON.parse(JSON.stringify(Store.data)); // first time this browser meets the file
     this.readWorkbook(await r.arrayBuffer());
-    this.setMtime(fileMtime); Store.dirty = false;
+    this.setMtime(fileMtime); Store.dirty = false; this.setBase();
     const changed = (before ? this.merge(before) : false) | this.migrate() | await this.seedLists();
     if (changed) { Store.dirty = true; await this.save(); return; }
     Store.saveLocal(); UI.sync('ok');
@@ -118,6 +122,39 @@ const FileStore = {
     }
     if (added) Store.dirty = true;
     return added;
+  },
+  /** Three-way merge: replay what changed here since the last sync (mine vs base) onto the newer file (Store.data).
+      New rows are added, rows deleted here are deleted, and changed fields are copied. A running total changed on both
+      sides (account balance, loan outstanding, chit paid) gets this side's change added to the file's value, so no payment
+      is lost. Other fields (prices, names, settings) take this side's value. */
+  merge3(mine, base) {
+    let changed = false;
+    for (const t of Object.keys(SCHEMA)) {
+      const K = this.keyOf(t), B = new Map((base[t] || []).map(o => [K(o), o])), M = new Map((mine[t] || []).map(o => [K(o), o]));
+      const theirs = Store.data[t], T = new Map(theirs.map(o => [K(o), o]));
+      for (const [k, m] of M) {
+        if (!k) continue;
+        const b = B.get(k), th = T.get(k);
+        if (!b) { // added here
+          if (t === 'Transactions' && /^bill:/.test(m.source || '') && theirs.some(x => x.source === m.source)) continue; // bill already added by the other side
+          if (!th) { theirs.push(m); changed = true; } else for (const f in m) if (String(m[f]) !== String(th[f] ?? '')) { th[f] = m[f]; changed = true; }
+          continue;
+        }
+        if (!th) continue; // deleted on the other side
+        for (const f of new Set([...Object.keys(m), ...Object.keys(b)])) {
+          const mv = m[f] ?? '', bv = b[f] ?? '';
+          if (String(mv) === String(bv)) continue;
+          const tv = th[f] ?? '';
+          const running = ['balance', 'outstanding', 'paidCount'].includes(f) || (t === 'Holdings' && m.type === 'Chit Fund' && ['price', 'avgPrice'].includes(f));
+          th[f] = running && typeof mv === 'number' && typeof bv === 'number' && typeof tv === 'number' && String(tv) !== String(bv)
+            ? Math.round((tv + mv - bv) * 100) / 100 : mv;
+          changed = true;
+        }
+      }
+      for (const k of B.keys()) if (k && !M.has(k) && T.has(k)) { const i = theirs.indexOf(T.get(k)); theirs.splice(i, 1); changed = true; } // deleted here
+    }
+    if (changed) Store.dirty = true;
+    return changed;
   },
   readWorkbook(buf) {
     Store.rev++;
@@ -174,7 +211,7 @@ const FileStore = {
       if (r.status === 412) { const j = await r.json().catch(() => ({})); UI.sync('err'); UI.toast(j.error || 'Old version of the page - reloading'); setTimeout(() => location.reload(), 2500); return; }
       const j = await r.json();
       if (!r.ok) { UI.sync('err'); UI.toast(j.error || 'Save failed'); return; }
-      this.setMtime(j.mtime); Store.dirty = false; Store.saveLocal(); UI.sync('ok');
+      this.setMtime(j.mtime); Store.dirty = false; this.setBase(); Store.saveLocal(); UI.sync('ok');
     } catch { this.online = false; UI.sync('offline'); }
   },
   /** The file changed elsewhere (Excel, another tab or the phone): load it and keep the new rows made here. Never overwrites. */
@@ -183,9 +220,10 @@ const FileStore = {
     const mine = JSON.parse(JSON.stringify(Store.data));
     let r; try { r = await fetch('api/data', { cache: 'no-store' }); } catch { UI.sync('offline'); return; }
     if (!r.ok) { UI.sync('err'); return; }
+    const base = this.base;
     this.readWorkbook(await r.arrayBuffer()); this.setMtime(Number(r.headers.get('X-Mtime') || 0));
-    Store.dirty = false;
-    const added = this.merge(mine) | this.migrate();
+    Store.dirty = false; this.setBase();
+    const added = (base ? this.merge3(mine, base) : this.merge(mine)) | this.migrate();
     Store.saveLocal(); render();
     if (added) { Store.dirty = true; await this.save(); UI.toast('expenses.xlsx had changed elsewhere: loaded it and kept your new entries. Re-check any edit you just made.'); }
     else { UI.sync('ok'); UI.toast('Loaded the newer expenses.xlsx'); }
