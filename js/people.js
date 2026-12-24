@@ -17,8 +17,8 @@ const People = {
   signed(r) { return (DEBT_KINDS[r.kind]?.sign || 0) * (Number(r.amount) || 0); },
   /** [{ name, bal, rows }] sorted by size; bal > 0 = I owe them */
   people() {
-    const m = new Map();
-    for (const r of this.rows()) { const k = String(r.person || '').trim(); if (!k) continue;
+    const m = new Map(), off = new Set(Store.data.Transactions.filter(txOff).map(t => t.id));
+    for (const r of this.rows()) { const k = String(r.person || '').trim(); if (!k || (r.txId && off.has(r.txId))) continue;
       const p = m.get(k) || { name: k, bal: 0, gifts: 0, rows: [] }; p.bal = r2(p.bal + this.signed(r)); if (r.kind === 'gift') p.gifts = r2(p.gifts + (Number(r.amount) || 0)); p.rows.push(r); m.set(k, p); }
     return [...m.values()].sort((a, b) => Math.abs(b.bal) - Math.abs(a.bal) || b.gifts - a.gifts || a.name.localeCompare(b.name));
   },

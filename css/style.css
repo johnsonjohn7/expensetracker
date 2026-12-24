@@ -171,3 +171,6 @@ dialog::backdrop{background:rgba(0,0,0,.7)}
 
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media print{#rain,.bottom-nav,.fab,#sidebar,.topbar{display:none!important}.main-wrap{margin:0}body{background:#fff;color:#000}}
+
+/* disabled transaction: first tap on delete */
+.tx.off .desc,.tx.off .amt{text-decoration:line-through;opacity:.55}.tx.off .av{opacity:.4}.icon-btn.del-final{color:var(--bad)}

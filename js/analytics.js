@@ -52,7 +52,7 @@ const Cycle = {
     const day = this.on(); let list = null;
     if (day) {
       const hol = new Set(listOf('Holiday').map(r => String(r.value).slice(0, 10)));
-      const sal = Store.data.Transactions.filter(t => t.category === 'Salary' && t.type === 'income' && t.date);
+      const sal = Store.data.Transactions.filter(t => !txOff(t) && t.category === 'Salary' && t.type === 'income' && t.date);
       const ds = Store.data.Transactions.map(t => t.date).filter(Boolean).sort(), hi = [ds[ds.length - 1] || td, td].sort()[1];
       const s = [];
       for (let mk = addMonths(monthKey(ds[0] || td), -1), end = addMonths(monthKey(hi), 2); mk <= end; mk = addMonths(mk, 1)) {
@@ -84,6 +84,8 @@ const Cycle = {
     return `${f(r.start)} – ${f(r.end)}`; },
 };
 const periodKey = d => Cycle.key(d);
+/** a transaction switched off with the first tap on delete: kept (struck through) but left out of every total */
+const txOff = t => /^(yes|true|1)$/i.test(String(t?.disabled ?? ''));
 
 /** Month an income counts for. With Settings salary.forNextMonth = true, a salary received on or after
     salary.salaryDay pays for the next month (e.g. salary on 24 Nov = December's income). */
@@ -92,10 +94,10 @@ function incomeMonth(t) {
   const p = Store.group('salary', { forNextMonth: false, salaryDay: 0 });
   return p.forNextMonth === true && p.salaryDay && Number(t.date.slice(8, 10)) >= p.salaryDay ? addMonths(mk, 1) : mk;
 }
-const salaryFor = m => Store.data.Transactions.some(t => t.category === 'Salary' && t.type === 'income' && incomeMonth(t) === m);
+const salaryFor = m => Store.data.Transactions.some(t => !txOff(t) && t.category === 'Salary' && t.type === 'income' && incomeMonth(t) === m);
 
 const Analytics = {
-  tx() { return Store.data.Transactions; },
+  tx() { return Store.data.Transactions.filter(t => !txOff(t)); },
   isSpend(t) { return t.type === 'expense' && !NON_SPEND.has(t.category); },
   curMonth() { return periodKey(today()); },
 

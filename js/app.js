@@ -88,18 +88,30 @@ const closeMenu = () => { $('#sidebar').classList.remove('open'); $('#scrim').cl
 
 /* ---------- reusable fragments ---------- */
 function txRow(t, actions = true) {
-  const neg = t.type === 'expense';
-  return `<div class="tx"><div class="av" aria-hidden="true">${esc((t.category || '?').slice(0, 2).toUpperCase())}</div>
-    <div class="mid"><div class="desc">${esc(t.description)}</div><div class="meta">${esc(t.category)} · ${esc(t.account || '')}${t.method ? ' · ' + esc(t.method) : ''}</div></div>
+  const neg = t.type === 'expense', off = txOff(t);
+  return `<div class="tx${off ? ' off' : ''}"><div class="av" aria-hidden="true">${esc((t.category || '?').slice(0, 2).toUpperCase())}</div>
+    <div class="mid"><div class="desc">${esc(t.description)}</div><div class="meta">${off ? '<span class="warn">disabled · not counted</span> · ' : ''}${esc(t.category)} · ${esc(t.account || '')}${t.method ? ' · ' + esc(t.method) : ''}</div></div>
     <div class="amt ${neg ? 'neg' : 'pos'}">${neg ? '−' : '+'}${money(t.amount, 2)}</div>
-    ${actions ? `<div class="acts"><button class="icon-btn" data-edit="${t.id}" aria-label="Edit">${icon('edit')}</button><button class="icon-btn" data-del="${t.id}" aria-label="Delete">${icon('trash')}</button></div>` : ''}</div>`;
+    ${actions ? `<div class="acts">${off ? `<button class="icon-btn" data-restore="${t.id}" aria-label="Restore" title="Restore">${icon('repeat')}</button>` : `<button class="icon-btn" data-edit="${t.id}" aria-label="Edit">${icon('edit')}</button>`}<button class="icon-btn${off ? ' del-final' : ''}" data-del="${t.id}" aria-label="${off ? 'Delete for good' : 'Disable'}" title="${off ? 'Delete for good' : 'Disable (tap again later to delete)'}">${icon('trash')}</button></div>` : ''}</div>`;
 }
 function bindTxActions(root = document) {
   $$('[data-edit]', root).forEach(b => b.onclick = () => txForm(Store.data.Transactions.find(t => t.id === b.dataset.edit)));
+  // first tap: disable (struck through, not counted, account balance put back); second tap: delete for good
   $$('[data-del]', root).forEach(b => b.onclick = () => {
-    if (!confirm('Delete this transaction?')) return;
-    const old = Store.data.Transactions.find(t => t.id === b.dataset.del); const adj = /-bal$/.test(old?.source || '') && applyBalance(old, -1);
-    Store.data.Transactions = Store.data.Transactions.filter(t => t.id !== b.dataset.del); adj ? Store.commit('Transactions', 'Banks') : Store.commit('Transactions'); render();
+    const t = Store.data.Transactions.find(x => x.id === b.dataset.del); if (!t) return;
+    if (!txOff(t)) {
+      if (/-bal$/.test(t.source || '')) applyBalance(t, -1);
+      t.disabled = 'yes'; Store.commit(); render(); UI.toast('Disabled: not counted any more. Tap delete again to remove it, or ↻ to restore.'); return;
+    }
+    if (!confirm('Delete this transaction for good?')) return;
+    Store.data.Transactions = Store.data.Transactions.filter(x => x !== t);
+    if (Store.data.Debts) Store.data.Debts = Store.data.Debts.filter(d => d.txId !== t.id);
+    Store.commit(); render(); UI.toast('Deleted');
+  });
+  $$('[data-restore]', root).forEach(b => b.onclick = () => {
+    const t = Store.data.Transactions.find(x => x.id === b.dataset.restore); if (!t) return;
+    t.disabled = ''; if (/-bal$/.test(t.source || '')) applyBalance(t, 1);
+    Store.commit(); render(); UI.toast('Restored ✓');
   });
 }
 const tile = (lbl, val, sub = '', ic = 'wallet') => `<div class="tile"><div class="lbl">${icon(ic)}${lbl}</div><div class="val">${val}</div><div class="sub">${sub}</div></div>`;

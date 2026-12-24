@@ -111,7 +111,7 @@ function salaryForm() {
 (() => {
   const base = Analytics.advice.bind(Analytics);
   Analytics.advice = function () {
-    const out = base(), p = salaryPlan(), mk = periodKey(today()), tx = Store.data.Transactions.filter(t => periodKey(t.date) === mk);
+    const out = base(), p = salaryPlan(), mk = periodKey(today()), tx = Store.data.Transactions.filter(t => !txOff(t) && periodKey(t.date) === mk);
     if (Cycle.on()) { // pay cycles: this cycle started on its expected pay date, so its salary should be in
       const r = Cycle.range(mk);
       if (!salaryFor(mk)) out.unshift({ title: `Salary day: record the ${fmtMonth(mk)} salary`, text: `Expected in ${p.account} on ${r.start} (the ${p.salaryDay}th, moved earlier for weekends and holidays in the Lists sheet). Banks → Salary day sends ${money(p.toAmt + (p.refill || 0))} to ${p.toAcc} and the rest to ${p.restAcc}.`, save: 0 });
