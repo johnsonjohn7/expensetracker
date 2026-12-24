@@ -10,7 +10,7 @@ const SCHEMA = {
   Bills: ['id', 'name', 'amount', 'day', 'account', 'category', 'method', 'startMonth', 'endMonth', 'loan', 'holding', 'payTo', 'active', 'adjustBalance', 'notes'],
   Loans: ['id', 'name', 'lender', 'principal', 'outstanding', 'rate', 'emi', 'startDate', 'endDate', 'account', 'notes', 'updated'],
   NetWorth: ['month', 'cash', 'investments', 'cardDebt', 'loans', 'netWorth', 'updated'],
-  Debts: ['id', 'date', 'person', 'kind', 'amount', 'description', 'account', 'txId', 'notes']
+  Debts: ['id', 'date', 'person', 'kind', 'amount', 'description', 'category', 'account', 'txId', 'notes']
 };
 const NUM_FIELDS = new Set(['amount', 'balance', 'limit', 'target', 'saved', 'billDay', 'dueDay', 'minBal', 'emiAmt', 'qty', 'avgPrice', 'price',
   'day', 'principal', 'outstanding', 'rate', 'emi', 'cash', 'investments', 'cardDebt', 'loans', 'netWorth', 'chitValue', 'months', 'paidCount']);

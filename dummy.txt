@@ -72,6 +72,7 @@ Only do this on a home network you trust: there's no password.
 12. Friends      -> Friends (lent & owed): when a friend pays for you, add it there. It's saved as your
                     expense and as money you owe them. Settle up records paying back (or being paid back)
                     from an account. Stored in the Debts sheet. Counts in net worth.
+                    "Treated me / gift" only keeps a record of what someone spent on you (nothing to repay).
 
 Optional: free AI advice
 ------------------------
