@@ -4,10 +4,30 @@ const isOff = v => /^(no|n|false|0|off)$/i.test(String(v ?? '').trim());
 const isOn = v => /^(yes|y|true|1|on)$/i.test(String(v ?? '').trim());
 const monthsBetween = (a, b) => { const [y1, m1] = a.split('-').map(Number), [y2, m2] = b.split('-').map(Number); return (y2 - y1) * 12 + (m2 - m1); };
 
+/* how often a fixed bill is paid (Bills sheet, repeat column; blank = Monthly) */
+const BILL_REPEATS = ['Monthly', 'Quarterly', 'Half-yearly', 'Yearly', 'One-time'];
+const BILL_REPEAT = { '': 1, monthly: 1, quarterly: 3, 'half-yearly': 6, halfyearly: 6, yearly: 12, annual: 12, 'one-time': 0, onetime: 0, once: 0 };
+
 const Plans = {
   /* ---------- bills ---------- */
   dateIn(b, mk) { const [y, m] = mk.split('-').map(Number); return `${mk}-${pad(Math.min(Math.max(1, b.day || 1), new Date(y, m, 0).getDate()))}`; },
   inRange(b, mk) { return (!b.startMonth || mk >= String(b.startMonth).slice(0, 7)) && (!b.endMonth || mk <= String(b.endMonth).slice(0, 7)); },
+  /** months between payments: Monthly (blank) 1, Quarterly 3, Half-yearly 6, Yearly 12, One-time 0 */
+  step(b) { return BILL_REPEAT[String(b.repeat || '').trim().toLowerCase()] ?? 1; },
+  /** last day it can be paid: endMonth holds an expiry date (YYYY-MM-DD) or, in older rows, a last month (YYYY-MM) */
+  expiry(b) { const e = String(b.endMonth || '').slice(0, 10); return !e ? '' : e.length === 7 ? `${e}-${pad(daysIn(e))}` : e; },
+  /** is a payment due in month mk? (its repeat pattern, from the first month, and not past the expiry date) */
+  occurs(b, mk) {
+    const start = String(b.startMonth || mk).slice(0, 7), st = this.step(b);
+    if (mk < start) return false;
+    if (st === 0) return mk === start;
+    if (monthsBetween(start, mk) % st) return false;
+    const ex = this.expiry(b); return !ex || this.dateIn(b, mk) <= ex;
+  },
+  /** the next month (from mk on) with a payment not yet added, within two years */
+  next(b, mk = monthKey(today())) { for (let m = mk, i = 0; i < 25; m = addMonths(m, 1), i++) if (this.occurs(b, m) && !this.posted(b, m)) return m; return ''; },
+  ended(b, mk = monthKey(today())) { return !this.next(b, mk) && !this.occurs(b, mk); },
+  repeatLabel(b) { const st = this.step(b); return st === 1 ? '' : st === 0 ? 'one-time' : { 3: 'quarterly', 6: 'half-yearly', 12: 'yearly' }[st]; },
   live(b) { return !isOff(b.active) && b.amount > 0; },
   posted(b, mk) { return Store.data.Transactions.find(t => t.source === `bill:${b.id}:${mk}`); },
   /** Bill occurrences whose date has come (after the last run) and that are not added yet. */
@@ -18,7 +38,7 @@ const Plans = {
       let mk = String(b.startMonth || cur).slice(0, 7); if (mk < addMonths(cur, -12)) mk = addMonths(cur, -12);
       for (; mk <= cur; mk = addMonths(mk, 1)) {
         const d = this.dateIn(b, mk);
-        if (this.inRange(b, mk) && d <= td && (!last || d > last) && !this.posted(b, mk)) out.push([b, mk, d]);
+        if (this.occurs(b, mk) && d <= td && (!last || d > last) && !this.posted(b, mk)) out.push([b, mk, d]);
       }
     }
     return out.sort((x, y) => x[2].localeCompare(y[2]));
@@ -61,14 +81,14 @@ const Plans = {
     const td = today(), cur = monthKey(td), lim = isoDate(new Date(Date.now() + days * 864e5)), out = [];
     for (const b of Store.data.Bills) { if (!this.live(b)) continue;
       for (const mk of [cur, addMonths(cur, 1)]) { const d = this.dateIn(b, mk);
-        if (this.inRange(b, mk) && d >= td && d <= lim && !this.posted(b, mk)) out.push({ b, d, days: Math.round((new Date(d) - new Date(td)) / 864e5) }); } }
+        if (this.occurs(b, mk) && d >= td && d <= lim && !this.posted(b, mk)) out.push({ b, d, days: Math.round((new Date(d) - new Date(td)) / 864e5) }); } }
     return out.sort((x, y) => x.d.localeCompare(y.d));
   },
   /** Per month for bills that are running or starting later (not ended). */
-  monthlyTotal(filter = () => true) { const cur = monthKey(today()); return sum(Store.data.Bills.filter(b => this.live(b) && (!b.endMonth || String(b.endMonth).slice(0, 7) >= cur) && filter(b)).map(b => b.amount)); },
+  monthlyTotal(filter = () => true) { const cur = monthKey(today()); return r2(sum(Store.data.Bills.filter(b => this.live(b) && this.step(b) && !this.ended(b, cur) && filter(b)).map(b => b.amount / this.step(b)))); },
 
   /* ---------- loans ---------- */
-  emi(l) { return l.emi || sum(Store.data.Bills.filter(b => b.loan === l.name && this.live(b)).map(b => b.amount)); },
+  emi(l) { return l.emi || sum(Store.data.Bills.filter(b => b.loan === l.name && this.live(b) && this.step(b) === 1).map(b => b.amount)); },
   info(l) {
     const P = l.outstanding || 0, E = this.emi(l), r = (l.rate || 0) / 1200, cur = monthKey(today());
     let n = null;
@@ -124,13 +144,14 @@ Views.plans = () => {
   const total = Plans.monthlyTotal(), emis = Plans.monthlyTotal(b => b.category === 'EMI & Loans' || b.loan), inv = Plans.monthlyTotal(b => b.category === 'Investments');
   const up = Plans.upcoming(31)[0], owed = Plans.totalOutstanding();
   const billRow = b => {
-    const mk = Plans.inRange(b, cur) ? cur : addMonths(cur, 1), d = Plans.dateIn(b, mk), done = Plans.posted(b, cur), live = Plans.live(b);
-    const status = !live ? '<span class="muted">paused</span>' : !Plans.inRange(b, cur) && b.endMonth && cur > String(b.endMonth).slice(0, 7) ? '<span class="muted">ended</span>'
-      : done ? `<span class="pos">✓ added ${fmtDay(done.date)}</span>` : `due ${fmtDay(d)}`;
+    const due = Plans.occurs(b, cur), done = due && Plans.posted(b, cur), nx = Plans.next(b, cur), live = Plans.live(b), ex = Plans.expiry(b), rl = Plans.repeatLabel(b);
+    const status = !live ? '<span class="muted">paused</span>' : done ? `<span class="pos">✓ added ${fmtDay(done.date)}</span>${nx ? ` · next ${fmtDay(Plans.dateIn(b, nx))}` : ''}`
+      : nx ? `due ${fmtDay(Plans.dateIn(b, nx))}` : '<span class="muted">ended</span>';
+    const when = [rl, ex && Plans.step(b) ? `until ${fmtDay(ex)}` : ''].filter(Boolean).join(' · ');
     return `<div class="tx"><div class="av">${pad(b.day || 1)}</div>
-      <div class="mid"><div class="desc">${esc(b.name)}</div><div class="meta">${esc(b.category || '')}${b.account ? ' · ' + esc(b.account) : ''}${b.loan ? ' · loan: ' + esc(b.loan) : ''}${b.holding ? ' · adds to: ' + esc(b.holding) : ''}${b.payTo ? ' · pays: ' + esc(b.payTo) : ''} · ${status}</div></div>
+      <div class="mid"><div class="desc">${esc(b.name)}</div><div class="meta">${esc(b.category || '')}${b.account ? ' · ' + esc(b.account) : ''}${b.loan ? ' · loan: ' + esc(b.loan) : ''}${b.holding ? ' · adds to: ' + esc(b.holding) : ''}${b.payTo ? ' · pays: ' + esc(b.payTo) : ''}${when ? ' · ' + when : ''} · ${status}</div></div>
       <div class="amt">${money(b.amount)}</div>
-      <div class="acts">${live && !done && Plans.inRange(b, cur) ? `<button class="icon-btn" data-bpost="${b.id}" aria-label="Add this month's entry now" title="Add this month's entry now">${icon('check')}</button>` : ''}
+      <div class="acts">${live && due && !done ? `<button class="icon-btn" data-bpost="${b.id}" aria-label="Add this month's entry now" title="Add this month's entry now">${icon('check')}</button>` : ''}
         <button class="icon-btn" data-bedit="${b.id}" aria-label="Edit">${icon('edit')}</button><button class="icon-btn" data-bdel="${b.id}" aria-label="Delete">${icon('trash')}</button></div></div>`;
   };
   const loanRow = l => {
@@ -157,7 +178,7 @@ Views.plans = () => {
     </div>
     <div class="grid two">
       <div class="panel"><div class="panel-h"><h3>${icon('repeat')}Fixed monthly bills</h3><button class="btn sm" id="add-bill">${icon('plus')}Add bill</button></div>
-        <p class="small muted">Added to Transactions automatically on their day each month. Edit them here or in the <b>Bills</b> sheet of the Excel file.</p>
+        <p class="small muted">Added to Transactions automatically on their day: every month, or quarterly, half-yearly, yearly or once if set. Edit them here or in the <b>Bills</b> sheet of the Excel file.</p>
         ${bills.map(billRow).join('') || '<div class="empty small">No fixed bills yet.</div>'}</div>
       <div class="panel"><div class="panel-h"><h3>${icon('bank')}Loans</h3><button class="btn sm" id="add-loan">${icon('plus')}Add loan</button></div>
         <p class="small muted">When a bill is linked to a loan, each payment lowers the outstanding amount (interest is taken out first). Stored in the <b>Loans</b> sheet.</p>
@@ -189,18 +210,24 @@ function billForm(b) {
       <label>Loan (optional)<select name="loan">${opts(Store.data.Loans.map(l => l.name), b.loan, 'None')}</select></label></div>
     ${Store.data.Holdings.some(h => h.type === 'Chit Fund') ? `<label>Chit fund (optional: each payment adds to it)<select name="holding">${opts(Store.data.Holdings.filter(h => h.type === 'Chit Fund').map(h => h.name), b.holding, 'None')}</select></label>` : ''}
     <label>Pays off (optional: a card payment lowers what you owe instead of counting as spending)<select name="payTo">${opts(Store.data.Banks.filter(x => isLiab(x)).map(x => x.name), b.payTo, 'None')}</select></label>
-    <div class="row"><label>First month<input name="startMonth" type="month" value="${esc(String(b.startMonth || '').slice(0, 7))}"></label>
-      <label>Last month (optional)<input name="endMonth" type="month" value="${esc(String(b.endMonth || '').slice(0, 7))}"></label></div>
+    <div class="row"><label>Repeats<select name="repeat">${BILL_REPEATS.map(r => `<option ${r === (Plans.step(b) === 1 ? 'Monthly' : BILL_REPEATS.find(x => BILL_REPEAT[x.toLowerCase()] === Plans.step(b))) ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
+      <label><span id="bl-first">First month</span><input name="startMonth" type="month" value="${esc(String(b.startMonth || '').slice(0, 7))}"></label></div>
+    <div class="row" id="bl-ends"><label>Ends<select name="ends"><option value="">No expiry</option><option value="on" ${b.endMonth ? 'selected' : ''}>Expires on</option></select></label>
+      <label id="bl-exp">Expiry date<input name="expiry" type="date" value="${esc(Plans.expiry(b))}"></label></div>
     <label class="row" style="flex-wrap:nowrap"><input type="checkbox" name="adjustBalance" ${isOn(b.adjustBalance) ? 'checked' : ''} style="flex:0 0 auto"><span>Also take it off the account balance when it's added</span></label>
     <label class="row" style="flex-wrap:nowrap"><input type="checkbox" name="active" ${isOff(b.active) ? '' : 'checked'} style="flex:0 0 auto"><span>Active (untick to pause)</span></label>
     <label>Notes<input name="notes" value="${esc(b.notes || '')}"></label>
     <button class="btn primary block">${icon('check')}Save</button></form>`, d => {
     const f = $('#blf', d);
+    const ends = () => { const once = f.repeat.value === 'One-time'; $('#bl-ends', f).classList.toggle('hidden', once); $('#bl-first', f).textContent = once ? 'Month' : 'First month';
+      $('#bl-exp', f).classList.toggle('hidden', !f.ends.value); f.expiry.required = !once && !!f.ends.value; };
+    f.repeat.onchange = ends; f.ends.onchange = ends; ends();
     f.onsubmit = e => { e.preventDefault(); const v = Object.fromEntries(new FormData(f)), day = Math.min(31, Math.max(1, +v.day || 1));
+      const endMonth = v.repeat !== 'One-time' && v.ends && v.expiry ? v.expiry : '';
       // a new bill whose day has already passed this month starts next month, so nothing is added twice
       const start = v.startMonth || (Plans.dateIn({ day }, cur) < today() ? addMonths(cur, 1) : cur);
       const rec = { id: b.id || uid(), name: v.name.trim(), amount: +v.amount || 0, day, account: v.account, category: v.category, method: v.method,
-        startMonth: start, endMonth: v.endMonth || '', loan: v.loan, holding: v.holding || '', payTo: v.payTo || '', active: v.active ? 'yes' : 'no', adjustBalance: v.adjustBalance ? 'yes' : 'no', notes: v.notes };
+        repeat: v.repeat === 'Monthly' ? '' : v.repeat, startMonth: start, endMonth, loan: v.loan, holding: v.holding || '', payTo: v.payTo || '', active: v.active ? 'yes' : 'no', adjustBalance: v.adjustBalance ? 'yes' : 'no', notes: v.notes };
       if (isNew) Store.data.Bills.push(rec); else Object.assign(Store.data.Bills.find(x => x.id === b.id), rec);
       Store.commit(); UI.close(); render(); UI.toast(`Saved. First entry: ${fmtDay(Plans.dateIn(rec, start))}`); };
   });

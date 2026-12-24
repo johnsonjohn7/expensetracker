@@ -123,3 +123,8 @@ It works on the laptop and on a phone on the same Wi-Fi, and both save to the sa
 - Ask mode: a question (it starts with what, list, how and so on, or ends with ?) is answered from your data in the same popup, with follow-ups. For a question it also sends the last 12 months of transactions (each tagged with its pay-cycle month), bills, loans, account balances, budgets, goals, holdings and friends' balances. Profile, the PIN and settings are never sent.
 - Chat window: message bubbles, a typing indicator, starter suggestions and New chat. The conversation stays until reload. An entry shows as a card with Save (saves straight away, same as the forms, balance included), Edit (opens the filled form) or Cancel. Save is hidden while something is missing, such as the account for a repayment.
 - Model: APP_CONFIG.GEMINI_MODEL (gemini-3.5-flash-lite), unless one is set in Settings → AI.
+
+## Bill frequency (js/plans.js)
+- Bills sheet `repeat` column: blank or Monthly, Quarterly, Half-yearly, Yearly, One-time. It counts from `startMonth` (for One-time, the only month).
+- `endMonth` is the expiry date (YYYY-MM-DD). Older rows that hold YYYY-MM mean the end of that month. Blank means no expiry. The form asks Ends: No expiry / Expires on.
+- Monthly totals spread repeating bills (yearly ÷ 12, and so on) and leave One-time bills out. Loan EMIs come only from monthly bills.

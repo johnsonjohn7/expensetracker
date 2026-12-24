@@ -115,8 +115,8 @@ Months: ${months.join('; ')}
 Currency: ${Store.get('currency', APP_CONFIG.DEFAULT_CURRENCY)}. Transfers between own accounts and card payments (category Transfers) are not spending.
 TRANSACTIONS (last 12 months):
 ${pick(tx, ['date', 'month', 'type', 'amount', 'category', 'description', 'account', 'method', 'notes'])}
-FIXED MONTHLY BILLS (auto-added each month on "day"):
-${pick(Store.data.Bills, ['name', 'amount', 'day', 'category', 'account', 'loan', 'payTo', 'startMonth', 'endMonth', 'active', 'notes'])}
+FIXED BILLS (auto-added on "day" of each month they fall in; repeat blank = monthly; endMonth = expiry):
+${pick(Store.data.Bills, ['name', 'amount', 'day', 'repeat', 'category', 'account', 'loan', 'payTo', 'startMonth', 'endMonth', 'active', 'notes'])}
 LOANS:
 ${pick(Store.data.Loans, ['name', 'lender', 'principal', 'outstanding', 'rate', 'emi', 'startDate', 'endDate', 'account', 'notes'])}
 ACCOUNTS (balance; for cards = amount owed):
