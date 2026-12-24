@@ -647,4 +647,4 @@ function boot() {
   document.addEventListener('visibilitychange', () => !document.hidden && FileStore.refreshIfChanged());
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
-document.addEventListener('DOMContentLoaded', boot);
+document.addEventListener('DOMContentLoaded', () => Lock.gate(boot)); // PIN first (js/lock.js)

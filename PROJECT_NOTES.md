@@ -107,3 +107,10 @@ It works on the laptop and on a phone on the same Wi-Fi, and both save to the sa
 ## Profile (js/profile.js)
 - The Profile sheet holds id, section, field, value and notes. The page saves as you type; Add field adds custom fields.
 - Suggested fields come from Lists rows `Profile field` (value = field name, detail = section). A suggested field gets its own Profile row only once it has a value.
+
+## PIN lock (server.py + js/lock.js)
+- The server needs a session (`X-Session` header) for /api/data, /api/meta and /api/pin. Get one from `POST /api/unlock {pin}`. The default PIN is 0000 until data/pin.json exists, which holds a PBKDF2 hash.
+- With msoffcrypto-tool installed, the file and backups are stored Excel-encrypted with the PIN. The server decrypts the file when serving it and encrypts it on save. The PIN is held in memory only, so after a restart someone has to unlock once.
+- The recovery code is shown when the PIN is set. pin.json keeps the PIN encrypted with that code (Fernet). `POST /api/recover {code,new}` re-encrypts everything with the new PIN.
+- data/.admin-token is written on start (chmod 600). It lets scripts on localhost use the API, but only while the server is unlocked.
+- The client sends the token with every `api/` call through a fetch wrapper; a 401 shows the PIN screen. It also locks after `security.autoLockMin` minutes in the background (Settings sheet, default 5).

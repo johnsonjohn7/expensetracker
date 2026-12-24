@@ -75,7 +75,12 @@ Only do this on a home network you trust: there's no password.
                     "Treated me / gift" only keeps a record of what someone spent on you (nothing to repay).
 13. Profile      -> Your personal and work details for reference (Profile sheet). Suggested fields come
                     from the Lists sheet ('Profile field'); add your own with Add field. Don't store
-                    passwords, PINs or card numbers: the file isn't encrypted.
+                    passwords or card numbers in it.
+14. PIN lock     -> The site asks for a PIN (first time 0000; change it in Settings -> PIN lock).
+                    With msoffcrypto-tool installed (pip3 install --user msoffcrypto-tool) the same PIN
+                    is the password of data/expenses.xlsx and its backups in Excel. When you set a PIN you
+                    get a recovery code: keep it safe, it's the only way back in if you forget the PIN.
+                    5 wrong tries pause entry for 30 s, doubling each time (max 15 min).
 
 Optional: free AI advice
 ------------------------
