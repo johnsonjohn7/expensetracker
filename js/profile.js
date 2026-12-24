@@ -20,7 +20,7 @@ const Profile = {
   },
 };
 
-VIEWS.push(['profile', 'Profile', 'user']); // last in the menu
+VIEWS.push(['profile', 'Profile', 'user', 'foot']); // on its own at the bottom of the sidebar
 
 Views.profile = () => {
   const S = Profile.sections(), name = Profile.get('Name'), role = [Profile.get('Designation'), Profile.get('Company')].filter(Boolean).join(' · ');

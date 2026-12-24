@@ -70,7 +70,7 @@ const addedAt = t => parseInt(String(t.id || '').slice(0, 8), 36) || 0;
 function render() {
   const v = VIEWS.find(x => x[0] === route()) || VIEWS[0];
   $('#view-title').textContent = v[1];
-  $$('#side-nav a, #bottom-nav a').forEach(a => a.classList.toggle('active', a.dataset.v === v[0]));
+  $$('#side-nav a, #side-foot-nav a, #bottom-nav a').forEach(a => a.classList.toggle('active', a.dataset.v === v[0]));
   Object.values(charts).forEach(c => c.destroy()); for (const k in charts) delete charts[k];
   $('#main').innerHTML = Views[v[0]]();
   (After[v[0]] || (() => {}))();
@@ -78,7 +78,9 @@ function render() {
   closeMenu();
 }
 function buildNav() {
-  $('#side-nav').innerHTML = VIEWS.map(([v, t, i]) => `<a href="#/${v}" data-v="${v}">${icon(i)}<span>${t}</span></a>`).join('');
+  const link = ([v, t, i]) => `<a href="#/${v}" data-v="${v}">${icon(i)}<span>${t}</span></a>`;
+  $('#side-nav').innerHTML = VIEWS.filter(x => x[3] !== 'foot').map(link).join('');
+  $('#side-foot-nav').innerHTML = VIEWS.filter(x => x[3] === 'foot').map(link).join('');
   $('#bottom-nav').innerHTML = BOTTOM.map(v => { const x = VIEWS.find(y => y[0] === v); return `<a href="#/${v}" data-v="${v}">${icon(x[2])}<span>${x[1].split(' ')[0]}</span></a>`; }).join('')
     + `<a href="#" id="bn-more">${icon('menu')}<span>More</span></a>`;
   $('#bn-more').onclick = e => { e.preventDefault(); openMenu(); };

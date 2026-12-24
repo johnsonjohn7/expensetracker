@@ -203,3 +203,9 @@ body.locked #shell,body.locked #bottom-nav,body.locked #fab,body.locked #modal{d
 .switch span::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:var(--muted);transition:.2s}
 .switch input:checked+span{background:rgba(0,255,65,.25);border-color:var(--g2)}.switch input:checked+span::after{left:22px;background:var(--g1)}
 .switch input:focus-visible+span{outline:2px solid var(--g1);outline-offset:2px}
+/* Profile, on its own at the bottom-left of the sidebar */
+#side-foot-nav{margin-top:auto;border-top:1px solid var(--line);padding-top:8px}
+#side-foot-nav a{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:10px;color:var(--text);text-decoration:none;font-family:var(--mono);font-size:.95rem}
+#side-foot-nav a .ic{color:var(--g2)}#side-foot-nav a:hover{background:var(--panel2)}
+#side-foot-nav a.active{background:var(--g5);color:var(--g1);box-shadow:inset 3px 0 0 var(--g1)}
+#side-foot-nav+.side-foot{margin-top:0}
