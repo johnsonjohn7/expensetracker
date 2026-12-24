@@ -89,6 +89,8 @@ main:focus{outline:none}
 .btn.primary:hover{background:var(--g2)}
 .btn.danger{border-color:var(--bad);color:var(--bad)}
 .btn.sm{min-height:34px;padding:4px 10px;font-size:.8rem}
+.btn.pay-due:hover{background:rgba(255,107,107,.25)}
+.btn.pay-done:hover{background:rgba(0,255,65,.12)}
 .btn.block{width:100%;margin:8px 0}
 .icon-btn{background:none;border:1px solid transparent;color:var(--g2);border-radius:8px;width:40px;height:40px;display:inline-grid;place-items:center;cursor:pointer}
 .icon-btn:hover{border-color:var(--line2);color:var(--g1)}
